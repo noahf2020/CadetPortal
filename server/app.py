@@ -4,8 +4,9 @@ app.py
 The Flask server for the Cadet Portal.
 It sends the portal's data (links, ferry hours, shuttle times,
 UOD, announcements) to the React webpage as JSON. The data is stored in a
-MySQL database (see db.py and storage.py). The portal has no login, so these
-routes are read-only.
+MySQL database (see db.py and storage.py). On a computer with no database
+settings, the JSON files in server/data/ are used instead (file_storage.py).
+The portal has no login, so these routes are read-only.
 
 The study deck routes (/api/decks) are the one exception: cadets can
 create decks, and edit or delete them with the deck's edit code.
@@ -17,13 +18,24 @@ On Vercel, api/index.py (at the top of the repo) loads this same app.
 
 from flask import Flask, jsonify, request
 
-import storage
+from db import database_is_set_up
 from decks import (
     MIN_EDIT_CODE_LENGTH,
     clean_deck_input,
     edit_code_is_correct,
     hash_edit_code,
 )
+
+# Pick where the data is read from and saved to.
+#   - With database settings (the live site, or a computer whose server/.env
+#     has them): the shared MySQL database, through storage.py.
+#   - Without them: the JSON files in server/data/, through file_storage.py.
+#     Decks saved this way stay on that one computer.
+# Both files have the same functions, so the routes below work either way.
+if database_is_set_up():
+    import storage
+else:
+    import file_storage as storage
 
 # Create the Flask application.
 app = Flask(__name__)
@@ -126,7 +138,7 @@ def get_deck(deck_id):
 # Error: 400 { "error" } if something is missing or wrong.
 @app.route("/api/decks", methods=["POST"])
 def create_deck():
-    """Create a new deck and save it to the database."""
+    """Create a new deck and save it (to the database, or decks.json without one)."""
     data = request.get_json(silent=True)  # silent=True gives None instead of crashing on bad JSON
     new_deck, error = clean_deck_input(data)
     if error is not None:

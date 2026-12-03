@@ -5,14 +5,14 @@ A long-term CY300 project: a web portal for West Point cadets made of a **Python
 ## Scope
 
 - **In scope (this repo):** the portal. It shows quick links to common services (Regulation Wizard, Citemate, etc.), ferry hours, the Uniform of the Day (UOD) and announcements.
-- **Study decks ("Cadet Quizlet") at `/quizlet`:** cadets search flashcard decks by class, instructor, or topic, study them, and make/edit their own. Decks are saved in the `decks` and `cards` tables. Study modes: Flashcards, Learn, Write, Test, and Match, switched with tabs on the deck page. Flashcards receives cards as `{ front, back }` (DeckView swaps them for "definition first"); the other modes receive the deck's `{ term, definition }` cards. Planned: progress tracking (browser localStorage) and PDF-to-deck.
+- **Study decks ("Cadet Quizlet") at `/quizlet`:** cadets search flashcard decks by class, instructor, or topic, study them, and make/edit their own. Decks are saved in the `decks` and `cards` tables (or `server/data/decks.json` when no database is set up). Study modes: Flashcards, Learn, Write, Test, and Match, switched with tabs on the deck page. Flashcards receives cards as `{ front, back }` (DeckView swaps them for "definition first"); the other modes receive the deck's `{ term, definition }` cards. Planned: progress tracking (browser localStorage) and PDF-to-deck.
 - **No login.** Don't add accounts or authentication. Portal info is public and read-only. The only exception is study decks: anyone can create one, and each deck has an **edit code** (stored hashed) that's needed to edit or delete it.
 
 ## Tech Stack
 
 - **Server:** Python 3 + Flask (a REST API that returns JSON)
 - **Webpage:** React (calls the Flask API with `fetch`), with `react-router` for page URLs (`/`, `/quizlet`, ...)
-- **Data storage:** MySQL on TiDB Cloud (free Serverless tier), using the `pymysql` driver. Connection settings come from environment variables (`server/.env` locally, Vercel project settings online).
+- **Data storage:** MySQL on TiDB Cloud (free Serverless tier), using the `pymysql` driver. Connection settings come from environment variables (`server/.env` locally, Vercel project settings online). With no settings (no `DB_HOST`), the server uses the JSON files in `server/data/` instead (`file_storage.py`), so it still runs on a computer without the database password. Decks saved that way stay on that computer.
 - **Hosting:** Vercel. `vercel.json` builds the React app from `client/` and runs Flask as a Python serverless function through `api/index.py`. The Vercel project's Root Directory must be the repo root.
 
 ## Project Layout
@@ -23,16 +23,18 @@ CadetPortal/
 ├── vercel.json          # Vercel build settings + /api and page rewrites
 ├── requirements.txt     # Python packages Vercel installs (keep in sync with server/requirements.txt)
 ├── server/              # Flask backend
-│   ├── app.py           # Starts the server and defines routes
-│   ├── db.py            # Opens MySQL connections; fetch_all / fetch_one helpers
+│   ├── app.py           # Starts the server and defines routes; picks storage.py or file_storage.py
+│   ├── db.py            # Opens MySQL connections; fetch_all / fetch_one helpers; database_is_set_up
 │   ├── storage.py       # Every query that reads or saves data
+│   ├── file_storage.py  # The same functions as storage.py, using the JSON files (used when no database is set up)
+│   ├── data/            # JSON files for file_storage.py (links, ferry, shuttle, uod, announcements, decks)
 │   ├── decks.py         # Study deck input checks and edit codes
 │   ├── setup_database.py # Run once: creates the tables and fills empty ones from starting_data.py
 │   ├── starting_data.py # Data a NEW database starts with (links, ferry, shuttle, example decks)
 │   ├── update_uod.py    # Manual UOD update: python update_uod.py "Class B" "notes" (uses storage.save_uod)
 │   ├── .env.example     # Template for server/.env (database settings; .env is never committed)
 │   ├── conftest.py      # Test setup: uses a separate test database
-│   ├── tests/           # pytest tests (test_decks.py, test_deck_routes.py)
+│   ├── tests/           # pytest tests (test_decks.py, test_deck_routes.py, test_uod.py, test_file_storage.py)
 │   └── requirements.txt # Python dependencies (flask, pymysql, certifi, python-dotenv, pytest)
 ├── client/              # React frontend
 │   └── src/
@@ -70,7 +72,8 @@ Keep this layout up to date if the structure changes.
 - Tables: `links`, `announcements`, `uod` (one row, id 1), `schedules` (ferry and shuttle, each stored whole as JSON), `decks`, `cards`. They are defined in `setup_database.py`.
 - All database reading and writing goes through the functions in `storage.py`. Routes should not run SQL directly.
 - Always pass values with `%s` placeholders (never build SQL by adding strings together) so queries are safe from SQL injection.
-- The database is the only place data lives; there are no data files. `starting_data.py` is only copied into empty tables by `setup_database.py`.
+- The live site's data lives only in the database. `starting_data.py` is only copied into empty tables by `setup_database.py`.
+- `file_storage.py` is the no-database fallback: it has the same functions as `storage.py`, using the files in `server/data/`. When you add or change a function in `storage.py`, make the same change in `file_storage.py`.
 - `storage.py` returns plain lists and dicts in the shapes documented above each route in `app.py`. Dates are sent as text, e.g. `"2026-10-01"`.
 - Example announcement record:
   ```json
@@ -92,10 +95,10 @@ Keep this layout up to date if the structure changes.
 
 Use two terminals, one for each part:
 
-- Server: `cd server`, `pip install -r requirements.txt` (first time only), copy `.env.example` to `.env` and fill it in (first time only), `python setup_database.py` (first time only), then `python app.py`. It runs on http://localhost:5000.
+- Server: `cd server`, `pip install -r requirements.txt` (first time only), then `python app.py`. It runs on http://localhost:5000. To use the shared database instead of the JSON files, first copy `.env.example` to `.env` and fill it in (first time only); `python setup_database.py` only fills a brand-new database.
 - Webpage: `cd client`, `npm install` (first time only), then `npm run dev`. Open http://localhost:5173.
 
-Tests: `cd server`, then `python -m pytest`. The route tests use the separate `TEST_DB_NAME` database and are skipped if no database is configured. Add or update tests when changing `decks.py`, `storage.py`, or the deck routes.
+Tests: `cd server`, then `python -m pytest`. The route tests use the separate `TEST_DB_NAME` database and are skipped if no database is configured; `test_file_storage.py` always runs, in a temporary folder. Add or update tests when changing `decks.py`, `storage.py`, `file_storage.py`, or the deck routes.
 
 The Vite dev server forwards every `/api/...` request to Flask (see `client/vite.config.js`), so React code calls `fetch("/api/...")` with no full URL and no CORS setup.
 

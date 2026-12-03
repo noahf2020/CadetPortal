@@ -66,7 +66,9 @@ Every page shows a clear message if the server can't be reached or a save fails,
 
 Use two terminals: one for the server, one for the webpage.
 
-### 1. Set up the database (first time only)
+### 1. Set up the database (first time only, optional)
+
+**No database password?** Skip this step. Without `server/.env`, the server uses the JSON files in `server/data/` instead (see `server/file_storage.py`). Everything works, but decks you make are only saved on your computer, not on the live site. To change the UOD or announcements in this mode, edit `server/data/uod.json` or `server/data/announcements.json`.
 
 The server reads its database settings from `server/.env`. This file holds a password, so it is **never committed**. Copy the template:
 
@@ -96,7 +98,7 @@ Keep `TEST_DB_NAME` different from `DB_NAME`, because the tests empty the deck t
 
 ### 2. Server (runs on http://localhost:5000)
 
-First time only: install the packages, then create the tables and add the starting data (quick links, ferry and shuttle schedules, and two example decks from `server/starting_data.py`):
+First time only: install the packages, then (only if you set up a brand-new database in step 1) create the tables and add the starting data (quick links, ferry and shuttle schedules, and two example decks from `server/starting_data.py`):
 ```
 cd server
 python -m pip install -r requirements.txt
@@ -147,7 +149,7 @@ cd server
 python -m pytest
 ```
 
-The tests cover the deck checks, the `/api/decks` routes, and UOD updates. The database tests use a **separate test database** (`TEST_DB_NAME` in `server/.env`), so they never change real data. If no database is set up, they are skipped.
+The tests cover the deck checks, the `/api/decks` routes, UOD updates, and the JSON-file fallback. The database tests use a **separate test database** (`TEST_DB_NAME` in `server/.env`), so they never change real data. If no database is set up, they are skipped. The JSON-file tests always run, in a temporary folder.
 
 If typing just `pytest` gives "not recognized", use `python -m pytest`. That happens when Python's Scripts folder isn't on your PATH.
 
@@ -169,6 +171,8 @@ CadetPortal/
 │   ├── app.py               # Starts the server and defines the API routes
 │   ├── db.py                # Connects to the MySQL database
 │   ├── storage.py           # Every query that reads or saves data
+│   ├── file_storage.py      # Same functions, using server/data/*.json (when there's no database)
+│   ├── data/                # JSON data used when there's no database
 │   ├── decks.py             # Study deck input checks and edit codes
 │   ├── setup_database.py    # Creates the tables and adds the starting data
 │   ├── starting_data.py     # The data a new database starts with

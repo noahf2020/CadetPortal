@@ -29,6 +29,18 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 
 
+def database_is_set_up():
+    """
+    Check whether the database settings are filled in.
+
+    Returns:
+        bool: True if DB_HOST is set (in server/.env, or in the Vercel project
+              settings on the live site). When it's False, app.py uses the
+              JSON files in server/data/ instead (see file_storage.py).
+    """
+    return os.environ.get("DB_HOST", "") != ""
+
+
 def get_connection(use_database=True):
     """
     Open a new connection to the database.
