@@ -12,7 +12,7 @@ React webpage as JSON (see the route comments in app.py for each shape).
 import json
 from datetime import date
 
-from db import fetch_all, fetch_one, get_connection
+from db import fetch_all, fetch_one, get_connection, run_change
 
 
 def date_to_text(row):
@@ -48,12 +48,13 @@ def load_links():
 
 def load_announcements():
     """
-    Return every announcement.
+    Return every announcement, newest first.
 
     Returns:
         list: Each as { "id", "title", "body", "author", "date" }.
     """
-    rows = fetch_all("SELECT id, title, body, author, date FROM announcements ORDER BY id")
+    # Newest first. Two announcements on the same day: the one added last goes first.
+    rows = fetch_all("SELECT id, title, body, author, date FROM announcements ORDER BY date DESC, id DESC")
     for row in rows:
         date_to_text(row)
     return rows
@@ -111,6 +112,52 @@ def load_schedule(name):
     if row is None:
         return None
     return json.loads(row["data"])  # the JSON text from the database -> Python dict
+
+
+# ---------- Settings (small switches, like "is the ferry running?") ----------
+# Change them with:  python change_setting.py ferry_running true
+
+
+def load_setting(name, default):
+    """
+    Return one setting from the settings table.
+
+    Parameters:
+        name (str): The setting's name, e.g. "ferry_running".
+        default (str): The value to use if the setting isn't saved.
+
+    Returns:
+        str: The saved value, or the default.
+    """
+    row = fetch_one("SELECT value FROM settings WHERE name = %s", (name,))
+    if row is None:
+        return default
+    return row["value"]
+
+
+def load_all_settings():
+    """
+    Return every saved setting.
+
+    Returns:
+        list: Each as { "name", "value" }, sorted by name.
+    """
+    return fetch_all("SELECT name, value FROM settings ORDER BY name")
+
+
+def save_setting(name, value):
+    """
+    Save a setting. It is added if it's new, or changed if it already exists.
+
+    Parameters:
+        name (str): The setting's name.
+        value (str): The new value.
+    """
+    run_change(
+        """INSERT INTO settings (name, value) VALUES (%s, %s)
+           ON DUPLICATE KEY UPDATE value = VALUES(value)""",
+        (name, value),
+    )
 
 
 # ---------- Study decks ----------
@@ -299,6 +346,50 @@ def update_deck(deck_id, deck):
         connection.close()
 
 
+def load_edit_code_failures(deck_id):
+    """
+    Return the wrong edit codes tried on a deck (used to stop guessing).
+
+    Parameters:
+        deck_id (int): The deck's id.
+
+    Returns:
+        dict or None: { "failed_count", "last_failed_at" }, or None if no wrong
+                      codes were tried. last_failed_at is a time in seconds
+                      (from time.time()).
+    """
+    return fetch_one(
+        "SELECT failed_count, last_failed_at FROM edit_code_failures WHERE deck_id = %s",
+        (deck_id,),
+    )
+
+
+def save_edit_code_failures(deck_id, failed_count, failed_at):
+    """
+    Save how many wrong edit codes were tried on a deck, and when the last one was.
+
+    Parameters:
+        deck_id (int): The deck's id.
+        failed_count (int): How many wrong codes in a row.
+        failed_at (int): When the last wrong code was tried, in seconds.
+    """
+    run_change(
+        """INSERT INTO edit_code_failures (deck_id, failed_count, last_failed_at) VALUES (%s, %s, %s)
+           ON DUPLICATE KEY UPDATE failed_count = VALUES(failed_count), last_failed_at = VALUES(last_failed_at)""",
+        (deck_id, failed_count, failed_at),
+    )
+
+
+def clear_edit_code_failures(deck_id):
+    """
+    Forget the wrong edit codes for a deck (after the right code is used).
+
+    Parameters:
+        deck_id (int): The deck's id.
+    """
+    run_change("DELETE FROM edit_code_failures WHERE deck_id = %s", (deck_id,))
+
+
 def delete_deck(deck_id):
     """
     Delete a deck and all of its cards.
@@ -310,6 +401,7 @@ def delete_deck(deck_id):
     try:
         with connection.cursor() as cursor:
             cursor.execute("DELETE FROM cards WHERE deck_id = %s", (deck_id,))
+            cursor.execute("DELETE FROM edit_code_failures WHERE deck_id = %s", (deck_id,))
             cursor.execute("DELETE FROM decks WHERE id = %s", (deck_id,))
         connection.commit()
     except Exception:

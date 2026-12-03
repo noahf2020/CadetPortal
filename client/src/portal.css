@@ -1,0 +1,105 @@
+/*
+ * portal.css
+ *
+ * Styles for the home page extras: the Quick Links category filter, the
+ * next-shuttle highlight, the announcement "New" tag, and the "Page not found"
+ * page. It is loaded right after App.css (see main.jsx) and uses App.css's
+ * color variables, like var(--gold).
+ */
+
+/* ---------- Quick Links category filter (QuickLinks.jsx) ---------- */
+
+/* The row of category buttons above the carousel. */
+.link-filter {
+  display: flex;
+  flex-wrap: wrap; /* drop to a new line on narrow screens */
+  justify-content: center;
+  gap: 8px;
+  margin: -16px 0 24px; /* sit a little closer to the subtitle above */
+}
+
+/* One category button. It's see-through, to sit on the dark hero background. */
+.link-filter-button {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background-color: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.8);
+  cursor: pointer;
+}
+
+.link-filter-button:hover {
+  border-color: var(--gold);
+}
+
+/* The chosen category is filled in gold. */
+.link-filter-button.active {
+  background-color: var(--gold);
+  border-color: var(--gold);
+  color: var(--black);
+}
+
+/* ---------- Next shuttle highlight (ShuttleTimes.jsx) ---------- */
+
+/* Space between the times in a stop's row. */
+.shuttle-time {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+
+/* The next arrival at a stop. */
+.shuttle-time.next {
+  background-color: var(--gold-light);
+  color: #5c4a0f;
+}
+
+/* "12 min" after the next arrival. */
+.shuttle-wait {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* "No shuttles are running right now." */
+.shuttle-status {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* ---------- Announcements (Announcements.jsx) ---------- */
+
+/* The small gold "New" tag after a recent announcement's title. */
+.new-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--gold);
+  color: var(--black);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+/* ---------- Page not found (NotFound.jsx) ---------- */
+
+.not-found {
+  text-align: center;
+  padding-top: 80px;
+}
+
+.not-found-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 24px;
+}

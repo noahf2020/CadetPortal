@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import App from "./App.jsx";
 import "./App.css";
+import "./portal.css"; // home page extras (link filter, next shuttle, "New" tags, 404 page)
 
 // BrowserRouter lets the app show different pages for different URLs
 // (for example "/" and "/quizlet") without reloading the whole site.

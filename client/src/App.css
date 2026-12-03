@@ -341,6 +341,50 @@ body {
   margin-bottom: 16px;
 }
 
+/* ---------- Ferry off for the season ---------- */
+
+/* Holds the faded hours with the notice laid on top. "relative" lets the
+   notice (position: absolute) cover exactly this box. */
+.ferry-closed-area {
+  position: relative;
+}
+
+/* Fade and blur the hours underneath so the notice stands out. */
+.ferry-closed-area .ferry-schedule {
+  opacity: 0.35;
+  filter: blur(1.5px);
+  user-select: none;
+}
+
+/* The "Not running until spring" message. */
+.ferry-closed-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 12px;
+  text-align: center;
+  background-color: var(--glass-light);
+  border: 1px solid var(--gold);
+}
+
+/* Over the hours, the notice fills the whole area. */
+.ferry-closed-area .ferry-closed-notice {
+  position: absolute;
+  inset: 0;
+}
+
+.ferry-closed-notice p {
+  margin: 0;
+}
+
+.ferry-closed-title {
+  font-size: 20px;
+  font-weight: 700;
+}
+
 /* Bold heading above a schedule (used by the ferry and shuttle cards). */
 .ferry-heading,
 .schedule-heading {
@@ -569,6 +613,114 @@ body {
   margin: 4px 0;
 }
 
+/* "Recently studied": a row of small tiles that scrolls sideways if there are many. */
+.recent-decks {
+  margin-bottom: 20px;
+}
+
+.recent-decks-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.recent-decks-header .card-label {
+  margin: 0;
+}
+
+.recent-decks-header .text-button {
+  margin-top: 0;
+  font-size: 13px;
+}
+
+.recent-decks-row {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 8px 2px 10px;
+}
+
+.recent-deck-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  flex: 0 0 200px; /* every tile is 200px wide and doesn't shrink */
+  padding: 14px 16px;
+  border-radius: 12px;
+  background-color: #fff;
+  border: 1px solid var(--border);
+  color: var(--text);
+  text-decoration: none;
+  transition: transform 0.2s, border-color 0.2s;
+}
+
+.recent-deck-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--gold);
+}
+
+.recent-deck-title {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* Class chips on the left, "Sort by" on the right. */
+.deck-filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: -8px 0 20px;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter-chip {
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background-color: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.filter-chip:hover {
+  border-color: var(--gold);
+}
+
+/* The picked class: filled black, like the active study mode tab. */
+.filter-chip.active {
+  background-color: var(--black);
+  border-color: var(--black);
+  color: #fff;
+}
+
+.sort-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sort-label select {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: #fff;
+  font: inherit;
+  color: var(--text);
+}
+
 /* One row in the "All terms" list: term on the left, definition on the right. */
 .term-row {
   display: grid;
@@ -708,29 +860,6 @@ body {
   margin-bottom: 16px;
 }
 
-.learn-progress-bar {
-  flex: 1;
-  height: 8px;
-  border-radius: 999px;
-  background-color: var(--border);
-  overflow: hidden; /* keep the fill inside the rounded corners */
-}
-
-.learn-progress-fill {
-  height: 100%;
-  background-color: var(--gold);
-  transition: width 0.3s;
-}
-
-/* The "You learned all the cards" box. */
-.learn-done {
-  text-align: center;
-}
-
-.learn-done h2 {
-  margin-top: 0;
-}
-
 /* ---------- Deck page extras ---------- */
 
 /* Edit / Make a copy / Export buttons in the deck header. */
@@ -784,132 +913,6 @@ body {
 
 .text-button:hover {
   color: var(--text);
-}
-
-/* ---------- Test study mode (see components/Test.jsx) ---------- */
-
-.test-box {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 32px;
-}
-
-.test-box h2 {
-  margin: 0;
-}
-
-.test-box p {
-  margin: 0;
-}
-
-/* The term (or definition) being asked about. */
-.test-prompt {
-  font-size: 28px;
-}
-
-/* The answer buttons, two per row (one per row on phones, see below). */
-.test-choices {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.test-choice {
-  padding: 14px 16px;
-  border: 2px solid var(--border);
-  border-radius: 12px;
-  background-color: #fff;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.test-choice:hover:not(:disabled) {
-  border-color: var(--gold);
-}
-
-.test-choice:disabled {
-  cursor: default;
-}
-
-/* After answering: the right answer turns green, a wrong pick turns red. */
-.test-choice.correct {
-  border-color: #2e8b57;
-  background-color: #e8f5ee;
-}
-
-.test-choice.wrong {
-  border-color: #c0392b;
-  background-color: #fbeaea;
-}
-
-.test-feedback {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-weight: 600;
-}
-
-.test-setup-label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-width: 240px;
-  font-weight: 600;
-  font-size: 14px;
-}
-
-.test-setup-label select {
-  padding: 10px 12px;
-  font: inherit;
-  font-weight: 400;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background-color: #fff;
-}
-
-.test-box .button {
-  align-self: flex-start;
-}
-
-.test-score {
-  font-size: 36px;
-}
-
-/* The list of missed questions on the results screen. */
-.test-missed-row {
-  display: grid;
-  grid-template-columns: 1fr 2fr;
-  gap: 16px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.test-missed-row:last-child {
-  border-bottom: none;
-}
-
-.test-wrong-text {
-  color: #c0392b;
-}
-
-.test-right-text {
-  color: #2e8b57;
-  font-weight: 600;
-}
-
-@media (max-width: 700px) {
-  .test-choices,
-  .test-missed-row {
-    grid-template-columns: 1fr;
-  }
-
-  .test-prompt {
-    font-size: 22px;
-  }
 }
 
 /* Row of buttons under the flashcard. */
@@ -1245,12 +1248,18 @@ body {
   pointer-events: none;
 }
 
-/* ---------- Deck form (see components/DeckEditor.jsx) ---------- */
+/* ---------- Deck editor (see DeckEditor.jsx, CardEditorRow.jsx, CardImport.jsx) ---------- */
+
+/* Extra space at the bottom so the last section isn't hidden behind the save bar. */
+.deck-editor-page {
+  padding-bottom: 24px;
+}
 
 .deck-form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 24px;
+  margin-top: 20px;
 }
 
 .deck-form label {
@@ -1271,32 +1280,47 @@ body {
   border-radius: 10px;
   background-color: #fff;
   user-select: text; /* the body turns off text selection; turn it back on for typing */
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-/* The "Import from .txt file" area above the card rows. */
-.import-box {
+/* A gold ring around the box being typed in. */
+.deck-form input:focus,
+.deck-form select:focus,
+.deck-form textarea:focus {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.2);
+}
+
+.deck-form textarea {
+  resize: vertical;
+}
+
+/* One of the white sections of the form ("Deck details", "Edit code"). */
+.form-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px;
-  border: 1px dashed var(--border);
-  border-radius: 12px;
+  gap: 16px;
 }
 
-/* The bulk paste box: let it grow taller but not wider. */
-.import-box textarea {
-  resize: vertical;
-  tab-size: 4;
+/* The "Cards" section has no white box around it: each card is its own box. */
+.form-section-plain {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-/* Keep the "Add pasted cards" button its natural width, and fade it when there's nothing to add. */
-.import-box .button {
-  align-self: flex-start;
+.form-section-title {
+  margin: 0;
+  font-size: 18px;
 }
 
-.import-box .button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+/* The small grey "optional" next to a field name. */
+.optional-tag {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
 }
 
 /* Two fields side by side (class and instructor). */
@@ -1306,43 +1330,268 @@ body {
   gap: 16px;
 }
 
-/* One card in the form: number, term, definition, remove button. */
-.card-row {
+/* "Cards (12)" on the left, Import / Swap buttons on the right. */
+.cards-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.cards-header-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The Import button while its panel is open. */
+.button.secondary.active-toggle {
+  border-color: var(--gold);
+  background-color: var(--gold-light);
+}
+
+.import-result {
+  margin: 0;
+  color: #2e7d32;
+  font-weight: 600;
+}
+
+.card-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* One card: a white box with a top bar (number + tools) and the two fields. */
+.card-editor {
+  border-radius: 14px;
+  background-color: #fff;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  transition: border-color 0.15s;
+}
+
+/* Highlight the card the cadet is typing in. */
+.card-editor:focus-within {
+  border-color: var(--gold);
+}
+
+/* A card with only one side filled in, after the cadet tried to save. */
+.card-editor.incomplete {
+  border-color: #c0392b;
+}
+
+.card-editor-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 8px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.card-editor-number {
+  font-weight: 700;
+  color: var(--muted);
+}
+
+/* The ↑ ↓ ✕ buttons, pushed to the right. */
+.card-editor-tools {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.icon-button {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.icon-button:hover:not(:disabled) {
+  background-color: var(--background);
+  color: var(--text);
+}
+
+.icon-button.remove:hover {
+  background-color: #fbeaea;
+  color: #c0392b;
+}
+
+.icon-button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* Term (narrower) and definition (wider) side by side. */
+.card-editor-fields {
   display: grid;
-  grid-template-columns: 24px 1fr 2fr 32px;
+  grid-template-columns: 2fr 3fr;
+  gap: 24px;
+  padding: 16px 18px 18px;
+}
+
+/* Quizlet-style fields: a box with no outline, just a line under it,
+   and a small "TERM" / "DEFINITION" label below. */
+.deck-form .card-field textarea {
+  padding: 6px 0;
+  border: none;
+  border-bottom: 2px solid var(--text);
+  border-radius: 0;
+  background: none;
+  resize: none; /* the box grows by itself (see CardEditorRow.jsx) */
+  overflow: hidden;
+  line-height: 1.4;
+}
+
+.deck-form .card-field textarea:focus {
+  border-bottom-color: var(--gold);
+  box-shadow: none;
+}
+
+.card-field-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* The big dashed "+ Add card" button under the cards. */
+.add-card-button {
+  padding: 18px;
+  border: 2px dashed var(--border);
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.6);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.add-card-button:hover {
+  border-color: var(--gold);
+  color: #8a6d12;
+}
+
+/* A key name like "Tab" in the tip under the cards. */
+kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background-color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+/* The save bar. "sticky" + bottom: 0 keeps it at the bottom of the screen
+   while the cadet scrolls through the cards. */
+.save-bar {
+  position: sticky;
+  bottom: 16px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px 12px 20px;
+  border-radius: var(--radius);
+  background-color: rgba(15, 15, 16, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #fff;
+  box-shadow: var(--shadow-strong);
+}
+
+.save-bar-status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.save-bar-count {
+  font-weight: 600;
+}
+
+/* Grey and red text need to be lighter to show up on the dark bar. */
+.save-bar .muted {
+  color: #b0b0b5;
+  font-weight: 400;
+}
+
+.save-bar .error-message {
+  color: #ffb4a8;
+  font-size: 14px;
+}
+
+.save-bar-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.warning-text {
+  color: #f0c75e;
+}
+
+/* ---------- Import panel (see CardImport.jsx) ---------- */
+
+.import-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background-color: #fff;
+}
+
+.import-help {
+  margin: 0;
+}
+
+.import-box textarea {
+  tab-size: 4;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+}
+
+.import-actions {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
 
-.card-number {
-  color: var(--muted);
-  font-size: 13px;
+/* A <label> that looks like a button and opens the file picker.
+   The real file input inside it is hidden. */
+.deck-form label.file-button {
+  display: inline-block;
+  font-size: 14px;
 }
 
-.remove-button {
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: 50%;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
+.file-button input {
+  display: none;
 }
 
-.remove-button:hover {
-  background-color: var(--border);
+.deck-form label.file-button.disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 
 .error-message {
   margin: 0;
   color: #c0392b;
   font-weight: 600;
-}
-
-.form-buttons {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
 }
 
 /* Any button that can't be clicked right now (e.g. while saving). */
@@ -1491,13 +1740,27 @@ body {
     gap: 4px;
   }
 
-  /* Card rows: term and definition stack, number and ✕ stay on the sides. */
-  .card-row {
-    grid-template-columns: 24px 1fr 32px;
+  /* Deck editor: term and definition stack on top of each other. */
+  .card-editor-fields {
+    grid-template-columns: 1fr;
+    gap: 16px;
   }
 
-  .card-row input:nth-of-type(2) {
-    grid-column: 2;
+  /* Save bar: full-width buttons under the card count. */
+  .save-bar {
+    bottom: 8px;
+  }
+
+  .save-bar-buttons {
+    width: 100%;
+  }
+
+  .save-bar-buttons .button {
+    flex: 1;
+  }
+
+  .deck-filters {
+    align-items: flex-start;
   }
 
   .flashcard {
@@ -1519,5 +1782,195 @@ body {
 
   .match-grid {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* ---------- Class links (see QuizletHome.jsx) ---------- */
+
+/* "Showing CY300 decks   [Copy class link]" above the deck grid. */
+.class-link-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: -8px 0 20px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background-color: var(--gold-light);
+}
+
+.class-link-bar .button {
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+/* The "Link copied!" message goes on its own line. */
+.class-link-message {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* The class chip on a deck page is a link to that class's decks. */
+.chip-link {
+  text-decoration: none;
+}
+
+.chip-link:hover {
+  background-color: var(--gold);
+  color: var(--black);
+}
+
+/* ---------- Paper test (see PrintableTest.jsx) ---------- */
+
+.print-controls {
+  margin-bottom: 20px;
+}
+
+/* On screen, each sheet looks like a white page. */
+.print-sheet {
+  max-width: 760px;
+  margin: 0 auto 24px;
+  padding: 48px 56px;
+  background-color: #fff;
+  color: #000;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  font-family: Georgia, "Times New Roman", serif;
+  user-select: text;
+}
+
+.print-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  padding-bottom: 14px;
+  margin-bottom: 20px;
+  border-bottom: 2px solid #000;
+}
+
+.print-title {
+  margin: 0;
+  font-size: 22px;
+}
+
+.print-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #444;
+}
+
+.print-name-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* The numbers are written in the text, so hide the list's own numbers. */
+.print-questions,
+.print-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.print-question {
+  margin-bottom: 22px;
+  break-inside: avoid; /* never split a question across two pages */
+}
+
+.print-prompt {
+  margin: 0 0 8px;
+}
+
+.print-number {
+  font-weight: 700;
+}
+
+.print-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 24px;
+  padding-left: 22px;
+}
+
+.print-true-false {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.print-bubble {
+  font-size: 16px;
+}
+
+.print-bubble.spaced {
+  margin-left: 40px;
+}
+
+/* A line to write the answer on. */
+.print-blank {
+  height: 28px;
+  margin-left: 22px;
+  border-bottom: 1px solid #000;
+}
+
+.print-key-list {
+  columns: 2;
+  column-gap: 40px;
+  margin-top: 16px;
+  padding-left: 22px;
+}
+
+.print-key-list li {
+  margin-bottom: 6px;
+  break-inside: avoid;
+}
+
+@media (max-width: 700px) {
+  .print-sheet {
+    padding: 24px 18px;
+  }
+
+  .print-header {
+    flex-direction: column;
+  }
+
+  .print-options {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* When printing, show only the worksheet: no top bar, tabs, or buttons,
+   no glowing background, and the answer key starts on a new page. */
+@media print {
+  .topbar,
+  .back-link,
+  .quizlet-header,
+  .study-options,
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #fff;
+  }
+
+  .page {
+    max-width: none;
+    padding: 0;
+  }
+
+  .print-sheet {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+  }
+
+  .print-answer-key {
+    break-before: page;
   }
 }

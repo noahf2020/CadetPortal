@@ -9,11 +9,21 @@
  *                and passes the deck along as { copyFrom: deck }.
  *   - Edit deck: loads GET /api/decks/:deckId, then sends PUT (save) or
  *                DELETE (delete). The cadet must type the deck's edit code.
+ *
+ * The page has three sections (deck details, cards, edit code) and a save bar
+ * that stays at the bottom of the screen. Each card is a CardEditorRow, and
+ * the "Import cards" panel is CardImport.
  */
 
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { fetchJson } from "../api.js";
+import { forgetRecentDeck } from "../studyHelpers.js";
+import CardEditorRow from "./CardEditorRow.jsx";
+import CardImport from "./CardImport.jsx";
+
+// The shortest edit code the server accepts (MIN_EDIT_CODE_LENGTH in server/decks.py).
+const MIN_EDIT_CODE_LENGTH = 4;
 
 /**
  * makeBlankCard - creates an empty card for a new row in the form.
@@ -21,97 +31,6 @@ import { fetchJson } from "../api.js";
  */
 function makeBlankCard() {
   return { term: "", definition: "" };
-}
-
-// The separators a cadet can pick when importing a .txt file.
-// "custom" means: use whatever the cadet types in the custom box.
-const SEPARATOR_OPTIONS = {
-  tab: "\t",
-  comma: ",",
-  dash: " - ",
-  custom: "",
-};
-
-// The longest term or definition the server accepts (MAX_CARD_TEXT_LENGTH in
-// server/decks.py). Checking it here too means the preview catches it early.
-const MAX_CARD_TEXT_LENGTH = 1000;
-
-/**
- * findLineProblem - checks one imported line and says what's wrong with it.
- * @param {string} term - The text before the separator.
- * @param {string} definition - The text after the separator.
- * @returns {string} The problem, e.g. "Missing definition", or "" if the line is fine.
- */
-function findLineProblem(term, definition) {
-  if (term === "") {
-    return "Missing term (nothing before the separator)";
-  }
-  if (definition === "") {
-    return "Missing definition (nothing after the separator)";
-  }
-  if (term.length > MAX_CARD_TEXT_LENGTH || definition.length > MAX_CARD_TEXT_LENGTH) {
-    return "Too long (over " + MAX_CARD_TEXT_LENGTH + " characters)";
-  }
-  return "";
-}
-
-/**
- * parseCardsFromText - turns imported text into cards, and lists any lines
- * that can't become a card (so the cadet can see and fix them).
- * Each line is one card. The term is everything before the FIRST separator,
- * and the definition is everything after it (so definitions may contain the separator).
- * Blank lines are ignored.
- * @param {string} text - The full text of the file or paste.
- * @param {string} separator - What splits the term from the definition (e.g. a tab).
- * @returns {Object} {
- *     cards:    [{ term, definition }]   - the good lines, in order,
- *     problems: [{ lineNumber, text, reason }] - the lines that were left out
- *   }
- */
-function parseCardsFromText(text, separator) {
-  const importedCards = [];
-  const problems = [];
-
-  // Windows files end lines with "\r\n", others with "\n". Split on either.
-  const lines = text.split(/\r?\n/);
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const lineNumber = i + 1; // people count lines from 1, not 0
-
-    // Skip blank lines.
-    if (line.trim() === "") {
-      continue;
-    }
-
-    const separatorIndex = line.indexOf(separator);
-    if (separatorIndex === -1) {
-      problems.push({ lineNumber: lineNumber, text: line, reason: "No separator found" });
-      continue;
-    }
-
-    const term = line.slice(0, separatorIndex).trim();
-    const definition = line.slice(separatorIndex + separator.length).trim();
-    const problem = findLineProblem(term, definition);
-    if (problem !== "") {
-      problems.push({ lineNumber: lineNumber, text: line, reason: problem });
-      continue;
-    }
-
-    importedCards.push({ term: term, definition: definition });
-  }
-
-  return { cards: importedCards, problems: problems };
-}
-
-/**
- * showSeparators - makes tabs visible in a line of text, so the cadet can see
- * why a line was rejected. Tabs become "→".
- * @param {string} text - A line from the import.
- * @returns {string} The line with tabs shown as arrows.
- */
-function showSeparators(text) {
-  return text.replace(/\t/g, " → ");
 }
 
 /**
@@ -124,7 +43,29 @@ function isBlankCard(card) {
 }
 
 /**
- * DeckEditor - the create / edit deck form.
+ * isIncompleteCard - checks if a card has only one side filled in.
+ * The server rejects these, so the editor points them out.
+ * @param {Object} card - The card to check.
+ * @returns {boolean} True if exactly one of term / definition is empty.
+ */
+function isIncompleteCard(card) {
+  const hasTerm = card.term.trim() !== "";
+  const hasDefinition = card.definition.trim() !== "";
+  return hasTerm !== hasDefinition;
+}
+
+/**
+ * makeFormSnapshot - turns the form's contents into one piece of text.
+ * Comparing two snapshots is an easy way to tell if anything changed.
+ * @param {Object} form - { title, course, instructor, description, cards }
+ * @returns {string} The form as JSON text.
+ */
+function makeFormSnapshot(form) {
+  return JSON.stringify(form);
+}
+
+/**
+ * DeckEditor - the create / edit deck page.
  * @returns The deck form page.
  */
 function DeckEditor() {
@@ -141,28 +82,44 @@ function DeckEditor() {
     copyFrom = location.state.copyFrom;
   }
 
-  // One piece of state for each form field. A copy starts with the other
-  // deck's details; a brand new deck starts empty.
-  const [title, setTitle] = useState(copyFrom ? "Copy of " + copyFrom.title : "");
-  const [course, setCourse] = useState(copyFrom ? copyFrom.course : "");
-  const [instructor, setInstructor] = useState(copyFrom ? copyFrom.instructor : "");
-  const [description, setDescription] = useState(copyFrom ? copyFrom.description : "");
-  const [cards, setCards] = useState(copyFrom ? copyFrom.cards : [makeBlankCard(), makeBlankCard()]);
+  // What the form starts with: a copy of another deck, or an empty deck.
+  let startingForm = { title: "", course: "", instructor: "", description: "", cards: [makeBlankCard(), makeBlankCard()] };
+  if (copyFrom) {
+    startingForm = {
+      title: "Copy of " + copyFrom.title,
+      course: copyFrom.course,
+      instructor: copyFrom.instructor,
+      description: copyFrom.description,
+      cards: copyFrom.cards,
+    };
+  }
+
+  // One piece of state for each form field.
+  const [title, setTitle] = useState(startingForm.title);
+  const [course, setCourse] = useState(startingForm.course);
+  const [instructor, setInstructor] = useState(startingForm.instructor);
+  const [description, setDescription] = useState(startingForm.description);
+  const [cards, setCards] = useState(startingForm.cards);
   const [editCode, setEditCode] = useState("");
-  // A message from the server if saving fails, e.g. "Title is required."
+  // The form as it was last loaded, used to spot unsaved changes.
+  const [savedSnapshot, setSavedSnapshot] = useState(makeFormSnapshot(startingForm));
+  // A message if saving or loading fails, e.g. "Title is required."
   const [errorMessage, setErrorMessage] = useState("");
-  // Import from .txt: which separator is picked (defaults to tab), the text of a
-  // custom separator, and a message saying how the last import went.
-  const [separatorChoice, setSeparatorChoice] = useState("tab");
-  const [customSeparator, setCustomSeparator] = useState("");
-  const [importMessage, setImportMessage] = useState("");
-  // The text in the bulk paste box.
-  const [pastedText, setPastedText] = useState("");
-  // The import waiting for the cadet to confirm, or null if there isn't one.
-  // It looks like { cards, problems, fromPaste } (see parseCardsFromText).
-  const [importPreview, setImportPreview] = useState(null);
   // true while a save or delete is being sent, so the buttons can't be double-clicked.
   const [isSaving, setIsSaving] = useState(false);
+  // true after the cadet first clicks Save, so incomplete cards are highlighted
+  // only then (not while they are still typing).
+  const [triedToSave, setTriedToSave] = useState(false);
+  // true when the "Import cards" panel is open.
+  const [showingImport, setShowingImport] = useState(false);
+  // A message saying how the last import went, e.g. "Added 12 card(s)."
+  const [importMessage, setImportMessage] = useState("");
+  // The index of the card whose term box should get the cursor next, or null.
+  const [cardToFocus, setCardToFocus] = useState(null);
+
+  // Is the form different from when it was loaded?
+  const currentSnapshot = makeFormSnapshot({ title, course, instructor, description, cards });
+  const hasUnsavedChanges = currentSnapshot !== savedSnapshot;
 
   // When editing, load the deck once and fill in the form with its details.
   useEffect(() => {
@@ -176,9 +133,45 @@ function DeckEditor() {
         setInstructor(deck.instructor);
         setDescription(deck.description);
         setCards(deck.cards);
+        setSavedSnapshot(makeFormSnapshot({
+          title: deck.title,
+          course: deck.course,
+          instructor: deck.instructor,
+          description: deck.description,
+          cards: deck.cards,
+        }));
       })
       .catch((error) => setErrorMessage("Couldn't load this deck. " + error.message + " Reload the page to try again."));
   }, [deckId, isEditing]);
+
+  // While there are unsaved changes, ask the browser to warn the cadet if they
+  // close the tab, reload, or type a new address. (The browser shows its own message.)
+  useEffect(() => {
+    if (!hasUnsavedChanges) {
+      return;
+    }
+    /** Tell the browser to show its "Leave site?" warning. */
+    function warnBeforeLeaving(event) {
+      event.preventDefault();
+      event.returnValue = ""; // older browsers need this line too
+    }
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    // React runs this "cleanup" when the changes are saved or the page closes.
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [hasUnsavedChanges]);
+
+  // After a card is added, put the cursor in its term box.
+  // This has to wait until React has drawn the new card, which is why it's an effect.
+  useEffect(() => {
+    if (cardToFocus === null) {
+      return;
+    }
+    const termBox = document.getElementById("card-term-" + cardToFocus);
+    if (termBox !== null) {
+      termBox.focus();
+    }
+    setCardToFocus(null);
+  }, [cardToFocus]);
 
   /**
    * Change the term or the definition of one card.
@@ -192,13 +185,15 @@ function DeckEditor() {
     setCards(updatedCards);
   }
 
-  /** Add an empty card row to the end of the form. */
+  /** Add an empty card to the end and put the cursor in it. */
   function addCard() {
     setCards([...cards, makeBlankCard()]);
+    setCardToFocus(cards.length); // the new card's index
   }
 
   /**
-   * Remove one card row from the form.
+   * Remove one card. If it was the last card, an empty one takes its place,
+   * so there is always somewhere to type.
    * @param {number} index - Which card to remove.
    */
   function removeCard(index) {
@@ -208,107 +203,103 @@ function DeckEditor() {
         remainingCards.push(cards[i]);
       }
     }
+    if (remainingCards.length === 0) {
+      remainingCards.push(makeBlankCard());
+    }
     setCards(remainingCards);
   }
 
   /**
-   * Get the separator the cadet picked in the dropdown (or typed in the custom box).
-   * @returns {string} The separator, or "" if "Custom" is picked but nothing is typed.
+   * Move a card one place up or down by swapping it with its neighbor.
+   * @param {number} index - Which card to move.
+   * @param {number} direction - -1 to move up, +1 to move down.
    */
-  function getSeparator() {
-    if (separatorChoice === "custom") {
-      return customSeparator;
+  function moveCard(index, direction) {
+    const newIndex = index + direction;
+    if (newIndex < 0 || newIndex >= cards.length) {
+      return;
     }
-    return SEPARATOR_OPTIONS[separatorChoice];
+    const reorderedCards = [...cards];
+    reorderedCards[index] = cards[newIndex];
+    reorderedCards[newIndex] = cards[index];
+    setCards(reorderedCards);
+  }
+
+  /** Swap the term and definition on every card (handy if an import came in backwards). */
+  function swapAllCards() {
+    const swappedCards = [];
+    for (const card of cards) {
+      swappedCards.push({ term: card.definition, definition: card.term });
+    }
+    setCards(swappedCards);
   }
 
   /**
-   * Check imported text (from a file or a paste) and show a preview of it.
-   * Nothing is added to the form until the cadet clicks "Add" in the preview.
-   * @param {string} text - The text to import, one card per line.
-   * @param {boolean} fromPaste - true if it came from the paste box (so the box
-   *   can be emptied once the cards are added).
+   * Pressing Tab in the LAST card's definition adds a new card, so a cadet
+   * can type a whole deck without touching the mouse.
+   * @param {KeyboardEvent} event - The key press.
+   * @param {number} index - Which card's definition box it happened in.
    */
-  function previewImport(text, fromPaste) {
-    const separator = getSeparator();
-    if (separator === "") {
-      setImportMessage("Type a custom separator before importing.");
-      return;
+  function handleDefinitionKeyDown(event, index) {
+    const isLastCard = index === cards.length - 1;
+    if (event.key === "Tab" && !event.shiftKey && isLastCard) {
+      event.preventDefault(); // stop the cursor jumping to the next box on the page
+      addCard();
     }
-
-    const result = parseCardsFromText(text, separator);
-    if (result.cards.length === 0 && result.problems.length === 0) {
-      setImportMessage("That text is empty.");
-      return;
-    }
-
-    setImportMessage("");
-    setImportPreview({ cards: result.cards, problems: result.problems, fromPaste: fromPaste });
   }
 
   /**
-   * Add the previewed cards to the form.
-   * Empty card rows in the form are dropped so the imported cards don't sit
-   * below blank rows. Cards the cadet already typed are kept.
+   * Add imported cards (from the Import panel) to the end of the deck.
+   * Empty cards are dropped first so the imported cards don't sit below blank ones.
+   * @param {Array} importedCards - The good cards, each { term, definition }.
+   * @param {number} skippedLineCount - How many lines had problems and were left out.
    */
-  function confirmImport() {
-    // Keep only the cards that already have something typed in them.
+  function addImportedCards(importedCards, skippedLineCount) {
     const filledCards = [];
     for (const card of cards) {
       if (!isBlankCard(card)) {
         filledCards.push(card);
       }
     }
-    setCards([...filledCards, ...importPreview.cards]);
+    setCards([...filledCards, ...importedCards]);
 
-    let message = "Added " + importPreview.cards.length + " card(s).";
-    if (importPreview.problems.length > 0) {
-      message = message + " Left out " + importPreview.problems.length + " line(s) with problems.";
+    let message = "Added " + importedCards.length + " card(s).";
+    if (skippedLineCount > 0) {
+      message = message + " Left out " + skippedLineCount + " line(s) with problems.";
     }
     setImportMessage(message);
-    if (importPreview.fromPaste) {
-      setPastedText("");
-    }
-    setImportPreview(null);
-  }
-
-  /** Close the preview without adding anything. */
-  function cancelImport() {
-    setImportPreview(null);
-    setImportMessage("Import cancelled. Nothing was added.");
+    setShowingImport(false);
   }
 
   /**
-   * Read a .txt file the cadet picked and preview its lines as cards.
-   * @param {Event} event - The file input's change event.
+   * Find the number of the first card that has only one side filled in.
+   * @returns {number} The card's index, or -1 if every card is fine.
    */
-  function importFromFile(event) {
-    const file = event.target.files[0];
-    // Clear the input so picking the same file again still triggers an import.
-    event.target.value = "";
-    if (!file) {
-      return;
+  function findFirstIncompleteCard() {
+    for (let i = 0; i < cards.length; i++) {
+      if (isIncompleteCard(cards[i])) {
+        return i;
+      }
     }
-
-    // FileReader reads the file in the browser. onload runs once it is done.
-    const reader = new FileReader();
-    reader.onload = () => previewImport(reader.result, false);
-    reader.onerror = () => setImportMessage("Could not read that file.");
-    reader.readAsText(file);
-  }
-
-  /** Preview the cards in the bulk paste box. */
-  function importFromPaste() {
-    previewImport(pastedText, true);
+    return -1;
   }
 
   /**
    * Send the form to the server. On success, go to the deck's page.
+   * Incomplete cards are caught here first, so the cadet is taken straight to them.
    * @param {Event} event - The form's submit event.
    */
   function saveDeck(event) {
     // Stop the browser from reloading the page, which forms do by default.
     event.preventDefault();
+    setTriedToSave(true);
+
+    const incompleteIndex = findFirstIncompleteCard();
+    if (incompleteIndex !== -1) {
+      setErrorMessage("Card " + (incompleteIndex + 1) + " needs both a term and a definition.");
+      setCardToFocus(incompleteIndex);
+      return;
+    }
 
     const deckData = {
       title: title,
@@ -352,162 +343,182 @@ function DeckEditor() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ edit_code: editCode }),
     })
-      .then(() => navigate("/quizlet"))
+      .then(() => {
+        forgetRecentDeck(deckId); // so "Recently studied" doesn't link to a deleted deck
+        navigate("/quizlet");
+      })
       .catch((error) => {
         setErrorMessage("Couldn't delete the deck. " + error.message);
         setIsSaving(false);
       });
   }
 
-  // Where the "Cancel" link goes: back to the deck, or back to the deck list.
+  /**
+   * Ask before leaving with the Cancel link if there are unsaved changes.
+   * @param {Event} event - The link's click event.
+   */
+  function confirmCancel(event) {
+    if (hasUnsavedChanges && !window.confirm("Leave without saving? Your changes will be lost.")) {
+      event.preventDefault(); // stay on the page
+    }
+  }
+
+  // Where "Cancel" goes: back to the deck, or back to the deck list.
   const cancelUrl = isEditing ? "/quizlet/" + deckId : "/quizlet";
 
+  // Count the cards for the save bar.
+  let filledCardCount = 0;
+  let incompleteCardCount = 0;
+  for (const card of cards) {
+    if (!isBlankCard(card)) {
+      filledCardCount = filledCardCount + 1;
+    }
+    if (isIncompleteCard(card)) {
+      incompleteCardCount = incompleteCardCount + 1;
+    }
+  }
+
   return (
-    <main className="page">
-      <Link to={cancelUrl} className="back-link">← Cancel</Link>
-      <h1 className="page-title">{isEditing ? "Edit deck" : "New deck"}</h1>
-      {copyFrom && (
-        <p className="muted">
-          Copying "{copyFrom.title}". Change anything you like, then pick your own edit code.
-        </p>
-      )}
+    <main className="page deck-editor-page">
+      <Link to={cancelUrl} className="back-link" onClick={confirmCancel}>← Cancel</Link>
+      <h1 className="page-title">{isEditing ? "Edit deck" : "Create a new deck"}</h1>
+      <p className="muted">
+        {copyFrom
+          ? 'Copying "' + copyFrom.title + '". Change anything you like, then pick your own edit code.'
+          : "Add a title and some cards. Anyone can study your deck once it's saved."}
+      </p>
 
-      <form className="card deck-form" onSubmit={saveDeck}>
-        <label>
-          Title
-          <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Military Ranks" />
-        </label>
-
-        <div className="form-row">
+      <form className="deck-form" onSubmit={saveDeck}>
+        {/* ---------- Section 1: deck details ---------- */}
+        <section className="card form-section">
+          <h2 className="form-section-title">Deck details</h2>
           <label>
-            Class
-            <input value={course} onChange={(event) => setCourse(event.target.value)} placeholder="CY300" />
+            Title
+            <input
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="e.g. Military Ranks"
+              required
+            />
           </label>
-          <label>
-            Instructor (optional)
-            <input value={instructor} onChange={(event) => setInstructor(event.target.value)} placeholder="MAJ Jones" />
-          </label>
-        </div>
 
-        <label>
-          Description (optional)
-          <input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What does this deck cover?" />
-        </label>
-
-        <p className="card-label">Cards</p>
-
-        {/* Import cards from a .txt file: one card per line, term and definition split by a separator. */}
-        <div className="import-box">
           <div className="form-row">
             <label>
-              Split term and definition by
-              <select value={separatorChoice} onChange={(event) => setSeparatorChoice(event.target.value)}>
-                <option value="tab">Tab</option>
-                <option value="comma">Comma ( , )</option>
-                <option value="dash">Dash ( - )</option>
-                <option value="custom">Custom…</option>
-              </select>
+              Class
+              <input
+                value={course}
+                onChange={(event) => setCourse(event.target.value)}
+                placeholder="e.g. CY300"
+                required
+              />
             </label>
-            {separatorChoice === "custom" && (
-              <label>
-                Custom separator
-                <input
-                  value={customSeparator}
-                  onChange={(event) => setCustomSeparator(event.target.value)}
-                  placeholder="e.g. ;"
-                />
-              </label>
-            )}
+            <label>
+              <span>Instructor <span className="optional-tag">optional</span></span>
+              <input value={instructor} onChange={(event) => setInstructor(event.target.value)} placeholder="e.g. MAJ Jones" />
+            </label>
           </div>
+
           <label>
-            Import from .txt file
-            <input type="file" accept=".txt,text/plain" onChange={importFromFile} />
-          </label>
-          <label>
-            Or paste cards
+            <span>Description <span className="optional-tag">optional</span></span>
             <textarea
-              rows={5}
-              value={pastedText}
-              onChange={(event) => setPastedText(event.target.value)}
-              placeholder={"SPC\tSpecialist\nSGT\tSergeant"}
+              rows={2}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              placeholder="What does this deck cover? Which WPR is it for?"
             />
           </label>
-          <button
-            type="button"
-            className="button secondary"
-            onClick={importFromPaste}
-            disabled={pastedText.trim() === ""}
-          >
-            Preview pasted cards
-          </button>
-          <span className="muted small">
-            One card per line. You'll see a preview before anything is added. Imported cards
-            go after any cards you already typed.
-          </span>
-          {/* aria-live makes screen readers announce the message when it changes. */}
-          <span className="small" aria-live="polite">{importMessage}</span>
+        </section>
 
-          {importPreview !== null && (
-            <ImportPreview preview={importPreview} onConfirm={confirmImport} onCancel={cancelImport} />
-          )}
-        </div>
-
-        {cards.map((card, index) => (
-          <div key={index} className="card-row">
-            <span className="card-number">{index + 1}</span>
-            <input
-              value={card.term}
-              onChange={(event) => updateCard(index, "term", event.target.value)}
-              placeholder="Term"
-              aria-label={"Card " + (index + 1) + " term"}
-            />
-            <input
-              value={card.definition}
-              onChange={(event) => updateCard(index, "definition", event.target.value)}
-              placeholder="Definition"
-              aria-label={"Card " + (index + 1) + " definition"}
-            />
-            <button
-              type="button"
-              className="remove-button"
-              onClick={() => removeCard(index)}
-              title="Remove card"
-              aria-label={"Remove card " + (index + 1)}
-            >
-              ✕
-            </button>
+        {/* ---------- Section 2: cards ---------- */}
+        <section className="form-section-plain">
+          <div className="cards-header">
+            <h2 className="form-section-title">Cards <span className="muted">({filledCardCount})</span></h2>
+            <div className="cards-header-buttons">
+              <button
+                type="button"
+                className={showingImport ? "button secondary active-toggle" : "button secondary"}
+                onClick={() => setShowingImport(!showingImport)}
+                aria-expanded={showingImport}
+              >
+                {showingImport ? "Close import" : "⇪ Import cards"}
+              </button>
+              <button type="button" className="button secondary" onClick={swapAllCards} title="Swap the term and definition on every card">
+                ⇄ Swap terms &amp; definitions
+              </button>
+            </div>
           </div>
-        ))}
-        <button type="button" className="button secondary" onClick={addCard}>
-          + Add card
-        </button>
 
-        <label>
-          Edit code
-          <input
-            type="password"
-            value={editCode}
-            onChange={(event) => setEditCode(event.target.value)}
-            placeholder={isEditing ? "The code chosen when this deck was made" : "Pick a code (at least 4 characters)"}
-          />
-          <span className="muted small">
+          {showingImport && <CardImport onAddCards={addImportedCards} />}
+          {/* aria-live makes screen readers announce the message when it changes. */}
+          {importMessage !== "" && <p className="small import-result" aria-live="polite">{importMessage}</p>}
+
+          <div className="card-editor-list">
+            {cards.map((card, index) => (
+              <CardEditorRow
+                key={index}
+                card={card}
+                index={index}
+                cardCount={cards.length}
+                isIncomplete={triedToSave && isIncompleteCard(card)}
+                onChange={(field, value) => updateCard(index, field, value)}
+                onMove={(direction) => moveCard(index, direction)}
+                onRemove={() => removeCard(index)}
+                onDefinitionKeyDown={(event) => handleDefinitionKeyDown(event, index)}
+              />
+            ))}
+          </div>
+
+          <button type="button" className="add-card-button" onClick={addCard}>
+            + Add card
+          </button>
+          <p className="muted small center-text">
+            Tip: press <kbd>Tab</kbd> in the last definition to add another card.
+          </p>
+        </section>
+
+        {/* ---------- Section 3: edit code ---------- */}
+        <section className="card form-section">
+          <h2 className="form-section-title">Edit code</h2>
+          <label>
+            {isEditing ? "Enter this deck's edit code" : "Pick an edit code"}
+            <input
+              type="password"
+              value={editCode}
+              onChange={(event) => setEditCode(event.target.value)}
+              placeholder={isEditing ? "The code chosen when this deck was made" : "At least " + MIN_EDIT_CODE_LENGTH + " characters"}
+              minLength={isEditing ? undefined : MIN_EDIT_CODE_LENGTH}
+              required
+            />
+          </label>
+          <p className="muted small">
             {isEditing
               ? "You need the deck's edit code to save changes or delete it."
-              : "Remember this code. You will need it to edit or delete the deck later."}
-          </span>
-        </label>
+              : "There are no accounts, so this code is how you prove the deck is yours. Write it down: you'll need it to edit or delete the deck later."}
+          </p>
+        </section>
 
-        {errorMessage !== "" && <p className="error-message" role="alert">{errorMessage}</p>}
-
-        <div className="form-buttons">
-          <button type="submit" className="button" disabled={isSaving}>
-            {getSaveButtonText(isSaving, isEditing)}
-          </button>
-          {isEditing && (
-            <button type="button" className="button danger" onClick={deleteDeck} disabled={isSaving}>
-              Delete deck
+        {/* ---------- Save bar: stays stuck to the bottom of the screen ---------- */}
+        <div className="save-bar">
+          <div className="save-bar-status">
+            <span className="save-bar-count">
+              {filledCardCount} {filledCardCount === 1 ? "card" : "cards"}
+              {incompleteCardCount > 0 && (
+                <span className="warning-text"> · {incompleteCardCount} incomplete</span>
+              )}
+              {hasUnsavedChanges && <span className="muted"> · unsaved changes</span>}
+            </span>
+            {errorMessage !== "" && <p className="error-message" role="alert">{errorMessage}</p>}
+          </div>
+          <div className="save-bar-buttons">
+            {isEditing && (
+              <button type="button" className="button danger" onClick={deleteDeck} disabled={isSaving}>
+                Delete
+              </button>
+            )}
+            <button type="submit" className="button" disabled={isSaving}>
+              {getSaveButtonText(isSaving, isEditing)}
             </button>
-          )}
+          </div>
         </div>
       </form>
     </main>
@@ -528,65 +539,6 @@ function getSaveButtonText(isSaving, isEditing) {
     return "Save changes";
   }
   return "Create deck";
-}
-
-/**
- * ImportPreview - shows the cards an import will add, and the lines that
- * have problems, before anything changes in the form.
- * @param {Object} props
- * @param {Object} props.preview - { cards, problems } from parseCardsFromText.
- * @param {Function} props.onConfirm - Adds the good cards to the form.
- * @param {Function} props.onCancel - Closes the preview without adding anything.
- * @returns The preview panel.
- */
-function ImportPreview({ preview, onConfirm, onCancel }) {
-  const cardCount = preview.cards.length;
-  const problemCount = preview.problems.length;
-
-  return (
-    <div className="import-preview" role="region" aria-label="Import preview">
-      <p className="import-preview-title">
-        Preview: {cardCount} card(s) ready
-        {problemCount > 0 && <span className="error-text"> · {problemCount} line(s) with problems</span>}
-      </p>
-
-      {problemCount > 0 && (
-        <div className="import-problems">
-          <p className="small">
-            These lines will be left out. To include them, fix them in your text and import again
-            (or add them by hand after).
-          </p>
-          {preview.problems.map((problem) => (
-            <div key={problem.lineNumber} className="import-problem-row">
-              <span className="import-line-number">Line {problem.lineNumber}</span>
-              <span className="error-text">{problem.reason}</span>
-              <code className="import-line-text">{showSeparators(problem.text)}</code>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {cardCount > 0 && (
-        <div className="import-preview-cards">
-          {preview.cards.map((card, index) => (
-            <div key={index} className="term-row">
-              <span className="term-word">{card.term}</span>
-              <span>{card.definition}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="import-preview-buttons">
-        <button type="button" className="button" onClick={onConfirm} disabled={cardCount === 0}>
-          Add {cardCount} card(s)
-        </button>
-        <button type="button" className="button secondary" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </div>
-  );
 }
 
 export default DeckEditor;

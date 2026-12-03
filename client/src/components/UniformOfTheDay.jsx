@@ -4,6 +4,10 @@
  * Shows the current Uniform of the Day (UOD). The data comes from GET /api/uod.
  * The UOD is updated by hand (see "Updating the Uniform of the Day" in the README),
  * so the card shows when it was last updated and warns if that wasn't today.
+ *
+ * While live UOD data is off ("live" is false), the server sends a default
+ * uniform (e.g. "LSAF") and the card adds a note saying it isn't live.
+ * Turn live data back on with:  python change_setting.py uod_live true
  */
 
 import { useEffect, useState } from "react";
@@ -62,6 +66,19 @@ function UniformOfTheDay() {
         ) : (
           <p className="muted">Loading...</p>
         )}
+      </section>
+    );
+  }
+
+  // Live data is off: show the default uniform and say it isn't live.
+  if (uod.live === false) {
+    return (
+      <section className="card">
+        <p className="card-label">Uniform of the Day</p>
+        <p className="uod-uniform">{uod.uniform}</p>
+        <p className="muted small">
+          Not pulling live UOD data right now. Confirm the uniform with your chain of command.
+        </p>
       </section>
     );
   }

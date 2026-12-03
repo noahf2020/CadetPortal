@@ -2,10 +2,26 @@
  * FerryHours.jsx
  *
  * Shows the ferry schedule. The data comes from GET /api/ferry.
+ * While the ferry is off for the season ("running" is false), a
+ * "Not running until spring" notice covers the hours.
+ * Turn it back on with:  python change_setting.py ferry_running true
  */
 
 import { useEffect, useState } from "react";
 import { fetchJson } from "../api.js";
+
+/**
+ * ClosedNotice - the "not running" message shown while the ferry is off.
+ * @returns The notice.
+ */
+function ClosedNotice() {
+  return (
+    <div className="ferry-closed-notice" role="status">
+      <p className="ferry-closed-title">Not running until spring</p>
+      <p className="small">The ferry is off for the winter. The hours below are from last season.</p>
+    </div>
+  );
+}
 
 /**
  * FerryHours - shows each day/departure point with its list of times.
@@ -38,9 +54,9 @@ function FerryHours() {
     );
   }
 
-  return (
-    <section className="card">
-      <p className="card-label">Ferry Hours</p>
+  // The list of departure times for each day.
+  const schedule = (
+    <div className="ferry-schedule">
       {ferry.schedule.map((row) => (
         <div key={row.day + row.departs} className="ferry-row">
           <p className="ferry-heading">
@@ -57,6 +73,24 @@ function FerryHours() {
         </div>
       ))}
       <p className="muted small">{ferry.note}</p>
+    </div>
+  );
+
+  // Only "running: false" means closed (an older server without the setting means open).
+  const ferryIsRunning = ferry.running !== false;
+
+  return (
+    <section className="card">
+      <p className="card-label">Ferry Hours</p>
+      {ferryIsRunning ? (
+        schedule
+      ) : (
+        // The hours are faded out, with the notice laid on top of them.
+        <div className="ferry-closed-area">
+          {schedule}
+          <ClosedNotice />
+        </div>
+      )}
     </section>
   );
 }

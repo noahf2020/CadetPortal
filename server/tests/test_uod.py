@@ -24,6 +24,7 @@ def clear_uod():
 
 
 def test_missing_uod_gives_clear_error(client):
+    """With no UOD saved, the API gives a clear 404 message."""
     clear_uod()
     response = client.get("/api/uod")
     assert response.status_code == 404
@@ -31,6 +32,7 @@ def test_missing_uod_gives_clear_error(client):
 
 
 def test_save_uod_shows_on_portal_with_todays_date(client):
+    """A saved UOD shows up through the API, dated today."""
     clear_uod()
     save_uod("Class B", "Rain expected.")
     uod = client.get("/api/uod").get_json()
@@ -40,6 +42,7 @@ def test_save_uod_shows_on_portal_with_todays_date(client):
 
 
 def test_save_uod_replaces_the_old_one(client):
+    """Saving a new UOD replaces the old one (there is only ever one)."""
     clear_uod()
     save_uod("Class B", "")
     save_uod("ACUs", "")

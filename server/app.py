@@ -4,9 +4,8 @@ app.py
 The Flask server for the Cadet Portal.
 It sends the portal's data (links, ferry hours, shuttle times,
 UOD, announcements) to the React webpage as JSON. The data is stored in a
-MySQL database (see db.py and storage.py). On a computer with no database
-settings, the JSON files in server/data/ are used instead (file_storage.py).
-The portal has no login, so these routes are read-only.
+MySQL database (see db.py and storage.py). The portal has no login, so these
+routes are read-only.
 
 The study deck routes (/api/decks) are the one exception: cadets can
 create decks, and edit or delete them with the deck's edit code.
@@ -16,26 +15,21 @@ Then visit:           http://localhost:5000/api/links
 On Vercel, api/index.py (at the top of the repo) loads this same app.
 """
 
+import time
+
 from flask import Flask, jsonify, request
 
-from db import database_is_set_up
+import storage
+from db import fetch_one
 from decks import (
+    LOCKOUT_SECONDS,
     MIN_EDIT_CODE_LENGTH,
     clean_deck_input,
+    count_wrong_code,
     edit_code_is_correct,
     hash_edit_code,
+    is_locked_out,
 )
-
-# Pick where the data is read from and saved to.
-#   - With database settings (the live site, or a computer whose server/.env
-#     has them): the shared MySQL database, through storage.py.
-#   - Without them: the JSON files in server/data/, through file_storage.py.
-#     Decks saved this way stay on that one computer.
-# Both files have the same functions, so the routes below work either way.
-if database_is_set_up():
-    import storage
-else:
-    import file_storage as storage
 
 # Create the Flask application.
 app = Flask(__name__)
@@ -50,6 +44,21 @@ def handle_server_error(error):
     return jsonify({"error": "Something went wrong on the server. Try again in a minute."}), 500
 
 
+# GET /api/health
+# A quick check that the server is up and can reach the database.
+# Response: 200 { "status": "ok", "database": "connected" }
+# Error: 503 { "status": "error", "database": "unreachable" }
+@app.route("/api/health")
+def get_health():
+    """Report whether the database can be reached."""
+    try:
+        fetch_one("SELECT 1 AS ok")  # the smallest possible query
+    except Exception:
+        # Any problem (wrong password, database down, no internet) means "unreachable".
+        return jsonify({"status": "error", "database": "unreachable"}), 503
+    return jsonify({"status": "ok", "database": "connected"})
+
+
 # GET /api/links
 # Response: a list of service links, e.g. [{ "name", "description", "url", "category" }]
 @app.route("/api/links")
@@ -59,14 +68,16 @@ def get_links():
 
 
 # GET /api/ferry
-# Response: { "note", "schedule": [{ "day", "departs", "times": [...] }] }
+# Response: { "note", "running", "schedule": [{ "day", "departs", "times": [...] }] }
+#   "running" is false while the ferry is off for the season (the ferry_running setting).
 # Error: 404 { "error" } if no ferry schedule is saved.
 @app.route("/api/ferry")
 def get_ferry():
-    """Return the ferry schedule."""
+    """Return the ferry schedule, and whether the ferry is running."""
     ferry = storage.load_schedule("ferry")
     if ferry is None:
         return jsonify({"error": "No ferry schedule yet."}), 404
+    ferry["running"] = storage.load_setting("ferry_running", "true") == "true"
     return jsonify(ferry)
 
 
@@ -83,14 +94,21 @@ def get_shuttle():
 
 
 # GET /api/uod
-# Response: { "date", "uniform", "notes" }
+# Response: { "date", "uniform", "notes", "live" }
+#   When the uod_live setting is "false", the saved UOD is skipped and the
+#   response is the default uniform: { "date": "", "uniform": "LSAF", "notes": "", "live": false }
 # Error: 404 { "error" } if no Uniform of the Day is saved.
 @app.route("/api/uod")
 def get_uod():
-    """Return the current Uniform of the Day."""
+    """Return the current Uniform of the Day (or the default, while live data is off)."""
+    if storage.load_setting("uod_live", "true") == "false":
+        default_uniform = storage.load_setting("uod_default", "LSAF")
+        return jsonify({"date": "", "uniform": default_uniform, "notes": "", "live": False})
+
     uod = storage.load_uod()
     if uod is None:
         return jsonify({"error": "No Uniform of the Day yet."}), 404
+    uod["live"] = True
     return jsonify(uod)
 
 
@@ -138,7 +156,7 @@ def get_deck(deck_id):
 # Error: 400 { "error" } if something is missing or wrong.
 @app.route("/api/decks", methods=["POST"])
 def create_deck():
-    """Create a new deck and save it (to the database, or decks.json without one)."""
+    """Create a new deck and save it to the database."""
     data = request.get_json(silent=True)  # silent=True gives None instead of crashing on bad JSON
     new_deck, error = clean_deck_input(data)
     if error is not None:
@@ -158,17 +176,14 @@ def create_deck():
 #                 "cards": [{ "term", "definition" }] }
 # Response: the updated deck (without its edit code).
 # Errors: 404 if the deck does not exist, 403 if the edit code is wrong,
-#         400 if something is missing or wrong.
+#         429 after too many wrong codes, 400 if something is missing or wrong.
 @app.route("/api/decks/<int:deck_id>", methods=["PUT"])
 def update_deck(deck_id):
     """Replace a deck's details and cards, if the edit code is correct."""
-    edit_code_hash = storage.load_edit_code_hash(deck_id)
-    if edit_code_hash is None:
-        return jsonify({"error": "Deck not found."}), 404
-
     data = request.get_json(silent=True)
-    if not isinstance(data, dict) or not edit_code_is_correct(edit_code_hash, data.get("edit_code")):
-        return jsonify({"error": "Wrong edit code."}), 403
+    error_response = check_edit_code(deck_id, data)
+    if error_response is not None:
+        return error_response
 
     new_details, error = clean_deck_input(data)
     if error is not None:
@@ -182,20 +197,57 @@ def update_deck(deck_id):
 # DELETE /api/decks/<deck_id>
 # Request body: { "edit_code" }
 # Response: { "message": "Deck deleted." }
-# Errors: 404 if the deck does not exist, 403 if the edit code is wrong.
+# Errors: 404 if the deck does not exist, 403 if the edit code is wrong,
+#         429 after too many wrong codes.
 @app.route("/api/decks/<int:deck_id>", methods=["DELETE"])
 def delete_deck(deck_id):
     """Delete a deck, if the edit code is correct."""
+    data = request.get_json(silent=True)
+    error_response = check_edit_code(deck_id, data)
+    if error_response is not None:
+        return error_response
+
+    storage.delete_deck(deck_id)
+    return jsonify({"message": "Deck deleted."})
+
+
+def check_edit_code(deck_id, data):
+    """
+    Check the edit code sent to change or delete a deck. After
+    MAX_WRONG_EDIT_CODES wrong codes in a row, the deck is locked for a while
+    (see decks.py), so nobody can guess the code by trying lots of them.
+
+    Parameters:
+        deck_id (int): The deck being changed or deleted.
+        data (dict or None): The request's JSON body (it should have "edit_code").
+
+    Returns:
+        None if the code is right. Otherwise the error to send back:
+        404 (no such deck), 429 (locked), or 403 (wrong code).
+    """
     edit_code_hash = storage.load_edit_code_hash(deck_id)
     if edit_code_hash is None:
         return jsonify({"error": "Deck not found."}), 404
 
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict) or not edit_code_is_correct(edit_code_hash, data.get("edit_code")):
+    now = int(time.time())  # the time right now, in seconds
+    failures = storage.load_edit_code_failures(deck_id)
+    if is_locked_out(failures, now):
+        minutes = str(LOCKOUT_SECONDS // 60)
+        message = "Too many wrong edit codes. Wait " + minutes + " minutes, then try again."
+        return jsonify({"error": message}), 429
+
+    edit_code = None
+    if isinstance(data, dict):
+        edit_code = data.get("edit_code")
+
+    if not edit_code_is_correct(edit_code_hash, edit_code):
+        storage.save_edit_code_failures(deck_id, count_wrong_code(failures, now), now)
         return jsonify({"error": "Wrong edit code."}), 403
 
-    storage.delete_deck(deck_id)
-    return jsonify({"message": "Deck deleted."})
+    # The right code: forget any earlier wrong tries.
+    if failures is not None:
+        storage.clear_edit_code_failures(deck_id)
+    return None
 
 
 # Only start the server when this file is run directly (python app.py).

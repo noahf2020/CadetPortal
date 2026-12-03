@@ -4,10 +4,12 @@
  * The Test study mode. Cadets pick how many questions they want and which
  * kinds (multiple choice, true/false, written). They answer the whole test
  * on one page, then submit it to see their score and the right answers.
+ * They can also print the test on paper (see PrintableTest.jsx).
  */
 
 import { useState } from "react";
 import { shuffleCards, makeChoices, answerIsClose } from "../studyHelpers.js";
+import PrintableTest from "./PrintableTest.jsx";
 
 // How many options a multiple-choice question shows.
 const CHOICE_COUNT = 4;
@@ -96,10 +98,13 @@ function answerIsRight(question, answer) {
  * Test - runs the Test study mode.
  * @param {Object} props
  * @param {Array} props.cards - The deck's cards, each { term, definition }.
- * @returns The test setup form, the test itself, or the graded test.
+ * @param {string} props.deckTitle - The deck's title (printed at the top of a paper test).
+ * @param {string} props.course - The deck's class (printed at the top of a paper test).
+ * @returns The test setup form, the test itself, the graded test, or the paper test.
  */
-function Test({ cards }) {
-  // "setup" (choosing options), "taking" (answering), or "graded" (showing results).
+function Test({ cards, deckTitle, course }) {
+  // "setup" (choosing options), "taking" (answering), "graded" (showing results),
+  // or "printing" (the paper version).
   const [phase, setPhase] = useState("setup");
   // Setup options.
   const [questionCount, setQuestionCount] = useState(Math.min(10, cards.length));
@@ -110,14 +115,27 @@ function Test({ cards }) {
   const [questions, setQuestions] = useState([]);
   const [answers, setAnswers] = useState([]);
 
-  /** Build a new test from the setup options and start it. */
-  function startTest() {
+  /**
+   * Build a new set of questions from the setup options.
+   * @returns {Array} The questions (see makeTest).
+   */
+  function buildQuestions() {
     const types = [];
     if (useChoice) types.push("choice");
     if (useTrueFalse) types.push("truefalse");
     if (useWritten) types.push("written");
+    return makeTest(cards, questionCount, types);
+  }
 
-    const newQuestions = makeTest(cards, questionCount, types);
+  /** Build a paper version of the test and show it, ready to print. */
+  function startPrintableTest() {
+    setQuestions(buildQuestions());
+    setPhase("printing");
+  }
+
+  /** Build a new test from the setup options and start it. */
+  function startTest() {
+    const newQuestions = buildQuestions();
     // Start every answer blank.
     const blankAnswers = [];
     for (let i = 0; i < newQuestions.length; i++) {
@@ -222,8 +240,28 @@ function Test({ cards }) {
           >
             Start test
           </button>
+          <button
+            className="button secondary"
+            onClick={startPrintableTest}
+            disabled={noTypesPicked || questionCount < 1 || questionCount > cards.length}
+          >
+            🖨 Print a paper test
+          </button>
         </div>
       </section>
+    );
+  }
+
+  // ----- Paper test. -----
+  if (phase === "printing") {
+    return (
+      <PrintableTest
+        questions={questions}
+        deckTitle={deckTitle}
+        course={course}
+        onNewVersion={startPrintableTest}
+        onBack={() => setPhase("setup")}
+      />
     );
   }
 

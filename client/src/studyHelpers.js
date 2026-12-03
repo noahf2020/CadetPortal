@@ -180,3 +180,242 @@ export function answerIsClose(typedAnswer, correctAnswer) {
 
   return countTypos(typed, correct) <= allowedTypos;
 }
+
+// ---------- Recently studied decks (saved in the browser) ----------
+
+// The name the list is saved under in localStorage, and how many decks it keeps.
+const RECENT_DECKS_KEY = "cadetPortal.recentDecks";
+const MAX_RECENT_DECKS = 6;
+
+/**
+ * loadRecentDecks - reads the "recently studied" list saved in this browser.
+ * localStorage only holds text, so the list is saved as JSON.
+ * @returns {Array} Deck summaries, newest first, each
+ *   { id, title, course, instructor, card_count }. An empty list if there is
+ *   nothing saved (or the saved text can't be read).
+ */
+export function loadRecentDecks() {
+  try {
+    const savedText = localStorage.getItem(RECENT_DECKS_KEY);
+    if (savedText === null) {
+      return [];
+    }
+    const savedDecks = JSON.parse(savedText);
+    if (!Array.isArray(savedDecks)) {
+      return [];
+    }
+    return savedDecks;
+  } catch {
+    // Private browsing can block localStorage, and old text might not be valid JSON.
+    return [];
+  }
+}
+
+/**
+ * saveRecentDecks - saves the "recently studied" list in this browser.
+ * @param {Array} recentDecks - The deck summaries to save, newest first.
+ */
+function saveRecentDecks(recentDecks) {
+  try {
+    localStorage.setItem(RECENT_DECKS_KEY, JSON.stringify(recentDecks));
+  } catch {
+    // If the browser won't let us save, the list just isn't remembered. Studying still works.
+  }
+}
+
+/**
+ * rememberRecentDeck - puts a deck at the front of the "recently studied" list.
+ * If the deck was already in the list, its old entry is replaced, so it shows once.
+ * @param {Object} deck - The full deck from GET /api/decks/:id.
+ */
+export function rememberRecentDeck(deck) {
+  const summary = {
+    id: deck.id,
+    title: deck.title,
+    course: deck.course,
+    instructor: deck.instructor,
+    card_count: deck.cards.length,
+  };
+
+  const recentDecks = [summary];
+  for (const oldDeck of loadRecentDecks()) {
+    // String() so an id saved as text still matches an id that is a number.
+    const isSameDeck = String(oldDeck.id) === String(deck.id);
+    if (!isSameDeck && recentDecks.length < MAX_RECENT_DECKS) {
+      recentDecks.push(oldDeck);
+    }
+  }
+  saveRecentDecks(recentDecks);
+}
+
+/**
+ * forgetRecentDeck - takes one deck out of the "recently studied" list
+ * (used after a deck is deleted, so the list never links to a missing deck).
+ * @param {number|string} deckId - The deleted deck's id.
+ */
+export function forgetRecentDeck(deckId) {
+  const remainingDecks = [];
+  for (const oldDeck of loadRecentDecks()) {
+    if (String(oldDeck.id) !== String(deckId)) {
+      remainingDecks.push(oldDeck);
+    }
+  }
+  saveRecentDecks(remainingDecks);
+}
+
+/** clearRecentDecks - empties the "recently studied" list. */
+export function clearRecentDecks() {
+  saveRecentDecks([]);
+}
+
+// ---------- Starred cards and "Got it" progress (saved in the browser) ----------
+//
+// Both are saved per deck as a list of "card keys". Cards don't have ids, so a
+// card's key is made from its term and definition (see makeCardKey). If a
+// deck's owner edits a card's text, that card's star and progress reset.
+
+/**
+ * makeCardKey - makes a piece of text that identifies one card.
+ * @param {Object} card - The card, { term, definition }.
+ * @returns {string} The card's key.
+ */
+export function makeCardKey(card) {
+  // JSON keeps the two parts apart even if a term contains odd characters.
+  return JSON.stringify([card.term, card.definition]);
+}
+
+/**
+ * loadSavedKeys - reads a saved list of card keys from this browser.
+ * @param {string} storageKey - The name it is saved under.
+ * @returns {Array} The saved keys, or an empty list.
+ */
+function loadSavedKeys(storageKey) {
+  try {
+    const savedText = localStorage.getItem(storageKey);
+    if (savedText === null) {
+      return [];
+    }
+    const savedKeys = JSON.parse(savedText);
+    if (!Array.isArray(savedKeys)) {
+      return [];
+    }
+    return savedKeys;
+  } catch {
+    return []; // blocked storage or unreadable text: start fresh
+  }
+}
+
+/**
+ * saveKeys - saves a list of card keys in this browser.
+ * @param {string} storageKey - The name to save it under.
+ * @param {Array} keys - The card keys.
+ */
+function saveKeys(storageKey, keys) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(keys));
+  } catch {
+    // If saving is blocked, it just isn't remembered. Studying still works.
+  }
+}
+
+/**
+ * loadStarredCards - the keys of the cards starred in one deck.
+ * @param {number|string} deckId - The deck's id.
+ * @returns {Array} Card keys.
+ */
+export function loadStarredCards(deckId) {
+  return loadSavedKeys("cadetPortal.starred." + deckId);
+}
+
+/**
+ * saveStarredCards - saves which cards are starred in one deck.
+ * @param {number|string} deckId - The deck's id.
+ * @param {Array} keys - Card keys.
+ */
+export function saveStarredCards(deckId, keys) {
+  saveKeys("cadetPortal.starred." + deckId, keys);
+}
+
+/**
+ * loadKnownCards - the keys of the cards marked "Got it" in one deck.
+ * @param {number|string} deckId - The deck's id.
+ * @returns {Array} Card keys.
+ */
+export function loadKnownCards(deckId) {
+  return loadSavedKeys("cadetPortal.known." + deckId);
+}
+
+/**
+ * saveKnownCards - saves which cards are marked "Got it" in one deck.
+ * @param {number|string} deckId - The deck's id.
+ * @param {Array} keys - Card keys.
+ */
+export function saveKnownCards(deckId, keys) {
+  saveKeys("cadetPortal.known." + deckId, keys);
+}
+
+/**
+ * countKnownCards - how many cards of a deck are marked "Got it", for deck tiles.
+ * @param {number|string} deckId - The deck's id.
+ * @param {number} cardCount - How many cards the deck has (the count can't go above it).
+ * @returns {number} The number of known cards.
+ */
+export function countKnownCards(deckId, cardCount) {
+  return Math.min(loadKnownCards(deckId).length, cardCount);
+}
+
+/**
+ * keepKeysInDeck - drops saved keys whose card is no longer in the deck
+ * (because it was edited or deleted), so counts stay accurate.
+ * @param {Array} keys - Saved card keys.
+ * @param {Array} cards - The deck's current cards.
+ * @returns {Array} Only the keys that match a card in the deck.
+ */
+export function keepKeysInDeck(keys, cards) {
+  const deckKeys = [];
+  for (const card of cards) {
+    deckKeys.push(makeCardKey(card));
+  }
+  const keptKeys = [];
+  for (const key of keys) {
+    if (deckKeys.includes(key)) {
+      keptKeys.push(key);
+    }
+  }
+  return keptKeys;
+}
+
+/**
+ * addOrRemoveKey - returns a new list with a key added or taken out.
+ * @param {Array} keys - The current keys (not changed).
+ * @param {string} key - The key to add or remove.
+ * @param {boolean} shouldInclude - true to make sure it's in the list, false to take it out.
+ * @returns {Array} The new list.
+ */
+export function addOrRemoveKey(keys, key, shouldInclude) {
+  const newKeys = [];
+  for (const oldKey of keys) {
+    if (oldKey !== key) {
+      newKeys.push(oldKey);
+    }
+  }
+  if (shouldInclude) {
+    newKeys.push(key);
+  }
+  return newKeys;
+}
+
+// ---------- Clipboard ----------
+
+/**
+ * copyTextToClipboard - copies text so the cadet can paste it somewhere else.
+ * @param {string} text - The text to copy.
+ * @returns {Promise} Succeeds once copied; fails if the browser doesn't allow it
+ *   (the clipboard only works on https pages and localhost).
+ */
+export function copyTextToClipboard(text) {
+  if (!navigator.clipboard) {
+    return Promise.reject(new Error("Clipboard not available."));
+  }
+  return navigator.clipboard.writeText(text);
+}

@@ -8,10 +8,12 @@ Live site: https://usma-cadet-portal.vercel.app
 ## Features
 
 **Portal home page**
-- Quick Links to common cadet services
-- Uniform of the Day, with a "Last updated" date and a warning when it wasn't updated today
-- Ferry hours and shuttle times
-- Announcements
+- Quick Links to common cadet services, with buttons to filter them by category
+- Uniform of the Day, with a "Last updated" date and a warning when it wasn't updated today. While live UOD data is off, it shows a default uniform (LSAF) with a note.
+- Ferry hours (covered by "Not running until spring" while the ferry is off for the season)
+- Shuttle times, with the next shuttle at each stop highlighted
+- Announcements, newest first, with a "New" tag on recent ones and "Read more" on long ones
+- A "Page not found" page for mistyped addresses
 
 **Study Decks (`/quizlet`)**
 - Search decks by class, instructor, topic, or any term inside a deck
@@ -66,9 +68,7 @@ Every page shows a clear message if the server can't be reached or a save fails,
 
 Use two terminals: one for the server, one for the webpage.
 
-### 1. Set up the database (first time only, optional)
-
-**No database password?** Skip this step. Without `server/.env`, the server uses the JSON files in `server/data/` instead (see `server/file_storage.py`). Everything works, but decks you make are only saved on your computer, not on the live site. To change the UOD or announcements in this mode, edit `server/data/uod.json` or `server/data/announcements.json`.
+### 1. Set up the database (first time only)
 
 The server reads its database settings from `server/.env`. This file holds a password, so it is **never committed**. Copy the template:
 
@@ -98,7 +98,7 @@ Keep `TEST_DB_NAME` different from `DB_NAME`, because the tests empty the deck t
 
 ### 2. Server (runs on http://localhost:5000)
 
-First time only: install the packages, then (only if you set up a brand-new database in step 1) create the tables and add the starting data (quick links, ferry and shuttle schedules, and two example decks from `server/starting_data.py`):
+First time only: install the packages, then create the tables and add the starting data (quick links, ferry and shuttle schedules, and two example decks from `server/starting_data.py`):
 ```
 cd server
 python -m pip install -r requirements.txt
@@ -142,6 +142,23 @@ It saves the uniform with today's date, and the portal shows that date as **Last
 
 This uses the database in `server/.env`. If that is the team's shared database, the change shows on the live site right away.
 
+## Portal switches (ferry season, live UOD)
+
+Some things are switched on and off with settings in the database, so no code has to change. From the `server` folder:
+
+```
+python change_setting.py                      # show every setting
+python change_setting.py ferry_running true   # the ferry is running again (removes the "Not running until spring" cover)
+python change_setting.py uod_live true        # show the UOD saved with update_uod.py again
+python change_setting.py uod_default "LSAF"   # the uniform shown while uod_live is false
+```
+
+A new database starts with the ferry off, live UOD off, and LSAF as the default (see `STARTING_SETTINGS` in `server/starting_data.py`).
+
+## Edit code protection
+
+After 5 wrong edit codes in a row, a deck can't be edited or deleted for 15 minutes, so nobody can guess its code by trying lots of them. Using the right code resets the count. The numbers are `MAX_WRONG_EDIT_CODES` and `LOCKOUT_SECONDS` in `server/decks.py`.
+
 ## Running the tests
 
 ```
@@ -149,7 +166,7 @@ cd server
 python -m pytest
 ```
 
-The tests cover the deck checks, the `/api/decks` routes, UOD updates, and the JSON-file fallback. The database tests use a **separate test database** (`TEST_DB_NAME` in `server/.env`), so they never change real data. If no database is set up, they are skipped. The JSON-file tests always run, in a temporary folder.
+The tests cover the deck checks, the `/api/decks` routes (including the wrong edit code lockout), UOD updates, and the portal routes (links, ferry, shuttle, announcements, settings, health check). The database tests use a **separate test database** (`TEST_DB_NAME` in `server/.env`), so they never change real data. If no database is set up, they are skipped.
 
 If typing just `pytest` gives "not recognized", use `python -m pytest`. That happens when Python's Scripts folder isn't on your PATH.
 
@@ -159,6 +176,9 @@ If typing just `pytest` gives "not recognized", use `python -m pytest`. That hap
 1. In the Vercel project settings, set **Root Directory** to the repo root (leave it blank).
 2. Under **Environment Variables**, add `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` (the same values as `server/.env`, with `DB_NAME=cadet_portal`).
 3. Redeploy. Changed variables only take effect on a new deployment.
+4. Check it: open `/api/health` on the live site. It should say `"database": "connected"`.
+
+If a new version adds database tables, run `python setup_database.py` against the shared database **before** deploying it. It only adds missing tables and fills empty ones, so it's safe to run again.
 
 ## Project layout
 
@@ -171,12 +191,11 @@ CadetPortal/
 │   ├── app.py               # Starts the server and defines the API routes
 │   ├── db.py                # Connects to the MySQL database
 │   ├── storage.py           # Every query that reads or saves data
-│   ├── file_storage.py      # Same functions, using server/data/*.json (when there's no database)
-│   ├── data/                # JSON data used when there's no database
 │   ├── decks.py             # Study deck input checks and edit codes
 │   ├── setup_database.py    # Creates the tables and adds the starting data
 │   ├── starting_data.py     # The data a new database starts with
 │   ├── update_uod.py        # Manually updates the Uniform of the Day
+│   ├── change_setting.py    # Turns portal switches on and off (ferry season, live UOD)
 │   ├── .env.example         # Template for server/.env (database settings)
 │   ├── conftest.py          # Test setup (separate test database)
 │   └── tests/               # Automated tests (pytest)
@@ -186,6 +205,7 @@ CadetPortal/
         ├── App.jsx          # Top bar + page routes
         ├── api.js           # fetchJson: calls the server, turns failures into clear messages
         ├── studyHelpers.js  # Shared helpers for the study modes
+        ├── portal.css       # Styles for the home page extras and the "Page not found" page
         └── components/      # One component per file
 ```
 
@@ -193,15 +213,16 @@ CadetPortal/
 
 | Method | URL | What it does |
 |---|---|---|
+| GET | `/api/health` | Checks that the server can reach the database |
 | GET | `/api/links` | Quick links |
-| GET | `/api/ferry` | Ferry schedule |
+| GET | `/api/ferry` | Ferry schedule, plus `running` (false while it's off for the season) |
 | GET | `/api/shuttle` | Shuttle schedule |
-| GET | `/api/uod` | Uniform of the Day |
-| GET | `/api/announcements` | Announcements |
+| GET | `/api/uod` | Uniform of the Day, plus `live` (false while showing the default uniform) |
+| GET | `/api/announcements` | Announcements, newest first |
 | GET | `/api/decks?search=...` | Search decks (summaries only) |
 | GET | `/api/decks/<id>` | One full deck with its cards |
 | POST | `/api/decks` | Create a deck (needs a new edit code) |
-| PUT | `/api/decks/<id>` | Update a deck (needs its edit code) |
-| DELETE | `/api/decks/<id>` | Delete a deck (needs its edit code) |
+| PUT | `/api/decks/<id>` | Update a deck (needs its edit code; locked for 15 minutes after 5 wrong codes) |
+| DELETE | `/api/decks/<id>` | Delete a deck (needs its edit code; same lockout) |
 
 Every route returns JSON. Errors look like `{ "error": "..." }`.

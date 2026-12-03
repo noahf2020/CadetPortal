@@ -7,8 +7,8 @@ Run this ONCE (from the server folder) to set up the MySQL database:
 It:
   1. creates the database (DB_NAME from server/.env) if it doesn't exist,
   2. creates every table if it doesn't exist,
-  3. fills the links, schedules (ferry + shuttle), and decks tables with the
-     starting data in starting_data.py, if they are still empty.
+  3. fills the links, schedules (ferry + shuttle), decks, and settings tables
+     with the starting data in starting_data.py, if they are still empty.
 
 Tables that already have data are left alone, so running it again is safe.
 The Uniform of the Day and announcements start empty (see starting_data.py).
@@ -18,7 +18,13 @@ import json
 import os
 
 from db import get_connection
-from starting_data import STARTING_DECKS, STARTING_FERRY, STARTING_LINKS, STARTING_SHUTTLE
+from starting_data import (
+    STARTING_DECKS,
+    STARTING_FERRY,
+    STARTING_LINKS,
+    STARTING_SETTINGS,
+    STARTING_SHUTTLE,
+)
 
 # The SQL that creates each table.
 # The odd-looking /*T![auto_id_cache] AUTO_ID_CACHE=1 */ is a TiDB setting that
@@ -77,6 +83,19 @@ CREATE_TABLE_STATEMENTS = [
         term TEXT NOT NULL,
         definition TEXT NOT NULL,
         INDEX (deck_id)                     -- makes "cards for deck X" fast
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS settings (
+        name VARCHAR(50) PRIMARY KEY,       -- e.g. "ferry_running"
+        value VARCHAR(200) NOT NULL         -- e.g. "false"
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS edit_code_failures (
+        deck_id INT PRIMARY KEY,            -- the deck someone tried wrong codes on
+        failed_count INT NOT NULL,          -- how many wrong codes in a row
+        last_failed_at BIGINT NOT NULL      -- when the last one was, in seconds (time.time())
     )
     """,
 ]
@@ -167,6 +186,12 @@ def fill_decks(cursor):
             position = position + 1
 
 
+def fill_settings(cursor):
+    """Add the starting settings (ferry running, UOD source) to the settings table."""
+    for name, value in STARTING_SETTINGS.items():
+        cursor.execute("INSERT INTO settings (name, value) VALUES (%s, %s)", (name, value))
+
+
 def fill_empty_tables(connection):
     """
     Put the starting data into every table that is still empty.
@@ -180,6 +205,7 @@ def fill_empty_tables(connection):
         ("links", fill_links),
         ("schedules", fill_schedules),
         ("decks", fill_decks),
+        ("settings", fill_settings),
     ]
 
     with connection.cursor() as cursor:

@@ -57,17 +57,20 @@ def test_database():
 @pytest.fixture
 def client(test_database):
     """
-    Make a test client with no decks in the test database.
+    Make a test client with no decks and no settings in the test database.
 
     Returns:
         A Flask test client. Use it like client.get("/api/decks").
     """
-    # Start each test with empty deck tables.
+    # Start each test with empty deck tables, and no settings (so the
+    # portal uses its defaults: ferry running, live UOD).
     connection = db.get_connection()
     try:
         with connection.cursor() as cursor:
             cursor.execute("DELETE FROM cards")
             cursor.execute("DELETE FROM decks")
+            cursor.execute("DELETE FROM edit_code_failures")
+            cursor.execute("DELETE FROM settings")
         connection.commit()
     finally:
         connection.close()

@@ -46,11 +46,35 @@ function formatTime(milliseconds) {
  * @returns {number|null} The best time in milliseconds, or null if there isn't one.
  */
 function loadBestTime(deckId) {
-  const saved = localStorage.getItem("match-best-" + deckId);
-  if (saved === null) {
+  try {
+    const saved = window.localStorage.getItem("match-best-" + deckId);
+    if (saved === null) {
+      return null;
+    }
+    const bestTime = Number(saved);
+    // Ignore a saved value that isn't a number (for example, if it was edited by hand).
+    if (Number.isNaN(bestTime)) {
+      return null;
+    }
+    return bestTime;
+  } catch {
+    // localStorage can be blocked (e.g. private browsing). Then there's no best time.
     return null;
   }
-  return Number(saved);
+}
+
+/**
+ * saveBestTime - saves this deck's best Match time in the browser.
+ * If the browser blocks saving, the game still works; it just won't remember the time.
+ * @param {number} deckId - The deck's id.
+ * @param {number} milliseconds - The new best time.
+ */
+function saveBestTime(deckId, milliseconds) {
+  try {
+    window.localStorage.setItem("match-best-" + deckId, String(milliseconds));
+  } catch {
+    // Saving failed (e.g. private browsing). Nothing else to do.
+  }
 }
 
 /**
@@ -112,7 +136,7 @@ function Match({ cards, deckId }) {
     setPhase("done");
 
     if (bestMs === null || finalMs < bestMs) {
-      localStorage.setItem("match-best-" + deckId, String(finalMs));
+      saveBestTime(deckId, finalMs);
       setBestMs(finalMs);
       setIsNewBest(true);
     }

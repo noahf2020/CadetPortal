@@ -7,6 +7,7 @@ TEST database, with no decks in it, so the real data is never changed.
 """
 
 from db import fetch_all, fetch_one
+from decks import MAX_WRONG_EDIT_CODES
 
 
 def make_deck_data(edit_code="secret123"):
@@ -40,6 +41,7 @@ def count_decks():
 
 
 def test_create_deck(client):
+    """Creating a deck sends back the new deck, without its edit code."""
     deck = create_deck(client)
     assert deck["title"] == "Military Ranks"
     assert deck["course"] == "MS100"
@@ -51,6 +53,7 @@ def test_create_deck(client):
 
 
 def test_create_deck_saves_to_database(client):
+    """The database saves a hash of the edit code, not the code itself."""
     deck = create_deck(client)
     saved = fetch_one("SELECT edit_code_hash FROM decks WHERE id = %s", (deck["id"],))
     # The database keeps a hash of the code, never the code itself.
@@ -59,12 +62,14 @@ def test_create_deck_saves_to_database(client):
 
 
 def test_create_deck_keeps_card_order(client):
+    """Cards are saved in the same order they were sent."""
     deck = create_deck(client)
     cards = fetch_all("SELECT term FROM cards WHERE deck_id = %s ORDER BY position", (deck["id"],))
     assert [card["term"] for card in cards] == ["SPC", "SGT"]
 
 
 def test_create_deck_needs_a_long_enough_edit_code(client):
+    """A too-short edit code is rejected and nothing is saved."""
     response = client.post("/api/decks", json=make_deck_data(edit_code="abc"))
     assert response.status_code == 400
     assert "Edit code" in response.get_json()["error"]
@@ -72,6 +77,7 @@ def test_create_deck_needs_a_long_enough_edit_code(client):
 
 
 def test_create_deck_needs_a_title(client):
+    """Creating a deck with no title gives a 400 error."""
     data = make_deck_data()
     data["title"] = ""
     response = client.post("/api/decks", json=data)
@@ -80,6 +86,7 @@ def test_create_deck_needs_a_title(client):
 
 
 def test_create_deck_rejects_a_too_long_title(client):
+    """Creating a deck with a too-long title gives a 400 error."""
     data = make_deck_data()
     data["title"] = "x" * 201
     response = client.post("/api/decks", json=data)
@@ -87,6 +94,7 @@ def test_create_deck_rejects_a_too_long_title(client):
 
 
 def test_create_deck_rejects_non_json(client):
+    """A request body that isn't JSON gives a 400 error."""
     response = client.post("/api/decks", data="hello")
     assert response.status_code == 400
 
@@ -95,11 +103,13 @@ def test_create_deck_rejects_non_json(client):
 
 
 def test_list_decks_is_empty_at_first(client):
+    """With no decks saved, the list is empty."""
     response = client.get("/api/decks")
     assert response.get_json() == []
 
 
 def test_list_decks_gives_summaries(client):
+    """The deck list shows a card count but not the cards."""
     create_deck(client)
     summaries = client.get("/api/decks").get_json()
     assert len(summaries) == 1
@@ -108,17 +118,20 @@ def test_list_decks_gives_summaries(client):
 
 
 def test_search_decks_by_course_in_any_case(client):
+    """Searching for a course works in lower or upper case."""
     create_deck(client)
     assert len(client.get("/api/decks?search=ms100").get_json()) == 1
 
 
 def test_search_decks_by_card_text(client):
+    """Search also finds words on the cards."""
     create_deck(client)
     assert len(client.get("/api/decks?search=SERGEANT").get_json()) == 1
     assert len(client.get("/api/decks?search=calculus").get_json()) == 0
 
 
 def test_search_treats_percent_as_normal_text(client):
+    """Searching for "%" doesn't match every deck."""
     create_deck(client)
     # "%" means "anything" in SQL; it must not match every deck.
     assert len(client.get("/api/decks?search=%25").get_json()) == 0
@@ -128,6 +141,7 @@ def test_search_treats_percent_as_normal_text(client):
 
 
 def test_get_one_deck(client):
+    """Getting one deck returns its cards, but not its edit code."""
     new_deck = create_deck(client)
     deck = client.get("/api/decks/" + str(new_deck["id"])).get_json()
     assert deck["title"] == "Military Ranks"
@@ -136,6 +150,7 @@ def test_get_one_deck(client):
 
 
 def test_get_missing_deck(client):
+    """Asking for a deck that doesn't exist gives a 404 error."""
     response = client.get("/api/decks/999999")
     assert response.status_code == 404
 
@@ -144,6 +159,7 @@ def test_get_missing_deck(client):
 
 
 def test_update_deck_with_right_code(client):
+    """With the right edit code, the deck is changed."""
     deck = create_deck(client)
     data = make_deck_data()
     data["title"] = "Army Ranks"
@@ -156,6 +172,7 @@ def test_update_deck_with_right_code(client):
 
 
 def test_update_deck_with_wrong_code(client):
+    """With a wrong edit code, the deck is NOT changed (403 error)."""
     deck = create_deck(client)
     data = make_deck_data(edit_code="wrong-code")
     data["title"] = "Hacked"
@@ -166,6 +183,7 @@ def test_update_deck_with_wrong_code(client):
 
 
 def test_update_missing_deck(client):
+    """Editing a deck that doesn't exist gives a 404 error."""
     response = client.put("/api/decks/999999", json=make_deck_data())
     assert response.status_code == 404
 
@@ -174,6 +192,7 @@ def test_update_missing_deck(client):
 
 
 def test_delete_deck_with_right_code(client):
+    """With the right edit code, the deck and its cards are deleted."""
     deck = create_deck(client)
     response = client.delete("/api/decks/" + str(deck["id"]), json={"edit_code": "secret123"})
     assert response.status_code == 200
@@ -184,7 +203,38 @@ def test_delete_deck_with_right_code(client):
 
 
 def test_delete_deck_with_wrong_code(client):
+    """With a wrong edit code, the deck is NOT deleted (403 error)."""
     deck = create_deck(client)
     response = client.delete("/api/decks/" + str(deck["id"]), json={"edit_code": "wrong-code"})
     assert response.status_code == 403
     assert count_decks() == 1
+
+
+# ---------- too many wrong edit codes ----------
+
+
+def try_wrong_codes(client, deck_id, how_many):
+    """Send a wrong edit code to the delete route the given number of times."""
+    for attempt in range(how_many):
+        client.delete("/api/decks/" + str(deck_id), json={"edit_code": "wrong-code"})
+
+
+def test_too_many_wrong_codes_locks_the_deck(client):
+    """After too many wrong codes, even the right code is refused for a while (429)."""
+    deck = create_deck(client)
+    try_wrong_codes(client, deck["id"], MAX_WRONG_EDIT_CODES)
+    response = client.delete("/api/decks/" + str(deck["id"]), json={"edit_code": "secret123"})
+    assert response.status_code == 429
+    assert count_decks() == 1
+
+
+def test_right_code_resets_the_wrong_count(client):
+    """Using the right code forgets earlier wrong codes."""
+    deck = create_deck(client)
+    try_wrong_codes(client, deck["id"], MAX_WRONG_EDIT_CODES - 1)
+    response = client.put("/api/decks/" + str(deck["id"]), json=make_deck_data())
+    assert response.status_code == 200
+    # The count starts over, so a few more wrong codes still don't lock the deck.
+    try_wrong_codes(client, deck["id"], MAX_WRONG_EDIT_CODES - 1)
+    response = client.delete("/api/decks/" + str(deck["id"]), json={"edit_code": "secret123"})
+    assert response.status_code == 200

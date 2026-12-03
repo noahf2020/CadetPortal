@@ -14,6 +14,11 @@ from werkzeug.security import check_password_hash, generate_password_hash
 # The shortest edit code we accept.
 MIN_EDIT_CODE_LENGTH = 4
 
+# To stop someone guessing edit codes: after this many wrong codes in a row,
+# the deck can't be edited or deleted for LOCKOUT_SECONDS.
+MAX_WRONG_EDIT_CODES = 5
+LOCKOUT_SECONDS = 15 * 60  # 15 minutes
+
 # The longest text we accept for each field. These match the column sizes in
 # setup_database.py, so the database never gets text that is too long.
 MAX_TITLE_LENGTH = 200
@@ -163,3 +168,41 @@ def edit_code_is_correct(edit_code_hash, edit_code):
     if not isinstance(edit_code, str):
         return False
     return check_password_hash(edit_code_hash, edit_code)
+
+
+def is_locked_out(failures, now):
+    """
+    Check whether a deck is locked because too many wrong edit codes were tried.
+
+    Parameters:
+        failures (dict or None): From storage.load_edit_code_failures.
+        now (int): The time right now, in seconds (from time.time()).
+
+    Returns:
+        bool: True if the deck is locked right now.
+    """
+    if failures is None:
+        return False
+    # The lock ends once LOCKOUT_SECONDS have passed since the last wrong code.
+    if now - failures["last_failed_at"] >= LOCKOUT_SECONDS:
+        return False
+    return failures["failed_count"] >= MAX_WRONG_EDIT_CODES
+
+
+def count_wrong_code(failures, now):
+    """
+    Work out the new number of wrong codes in a row, after one more wrong code.
+    Wrong codes from long ago (more than LOCKOUT_SECONDS) are forgotten.
+
+    Parameters:
+        failures (dict or None): From storage.load_edit_code_failures.
+        now (int): The time right now, in seconds.
+
+    Returns:
+        int: The new count.
+    """
+    if failures is None:
+        return 1
+    if now - failures["last_failed_at"] >= LOCKOUT_SECONDS:
+        return 1  # start counting again
+    return failures["failed_count"] + 1

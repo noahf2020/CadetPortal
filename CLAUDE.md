@@ -4,15 +4,20 @@ A long-term CY300 project: a web portal for West Point cadets made of a **Python
 
 ## Scope
 
-- **In scope (this repo):** the portal. It shows quick links to common services (Regulation Wizard, Citemate, etc.), ferry hours, the Uniform of the Day (UOD) and announcements.
-- **Study decks ("Cadet Quizlet") at `/quizlet`:** cadets search flashcard decks by class, instructor, or topic, study them, and make/edit their own. Decks are saved in the `decks` and `cards` tables (or `server/data/decks.json` when no database is set up). Study modes: Flashcards, Learn, Write, Test, and Match, switched with tabs on the deck page. Flashcards receives cards as `{ front, back }` (DeckView swaps them for "definition first"); the other modes receive the deck's `{ term, definition }` cards. Planned: progress tracking (browser localStorage) and PDF-to-deck.
+- **In scope (this repo):** the portal. It shows quick links to common services (Regulation Wizard, Citemate, etc.), ferry hours, the Uniform of the Day (UOD) and announcements. Seasonal switches live in the `settings` table, not in code: `ferry_running` ("false" covers the ferry hours with "Not running until spring"), `uod_live` ("false" makes `/api/uod` send `uod_default`, e.g. "LSAF", with `"live": false`). Change them with `python change_setting.py <name> <value>`.
+- **Study decks ("Cadet Quizlet") at `/quizlet`:** cadets search flashcard decks by class, instructor, or topic, study them, and make/edit their own. Decks are saved in the `decks` and `cards` tables.
+  - **Study modes:** Flashcards, Learn, Write, Test, and Match, switched with tabs on the deck page (`DeckView.jsx`). Flashcards receives cards as `{ front, back, key }` (DeckView swaps front/back for "definition first"); the other modes receive `{ term, definition }` cards.
+  - **Progress and stars (no login, so saved in browser localStorage per deck):** Flashcards has "Got it" / "Still learning" buttons and an end-of-round "study the missed cards" screen. Cards can be starred in Flashcards or the All terms list. DeckView owns this state and saves it; its "Study" picker (All / Starred / Still learning) filters the cards for Flashcards, Learn, Write, and Test. Match always gets every card so its saved best time stays fair. Deck tiles and the home page banner show "known" counts.
+  - **Browse page:** "Recently studied" decks (localStorage), class filter chips, and sorting, all done in the browser on the search results. The picked class is kept in the address (`/quizlet?course=CY300`) so it can be shared as a "class link". The home page banner (`QuizletCard.jsx`) lists the 3 most recent decks.
+  - **Test mode** can print a paper test with an answer key (`PrintableTest.jsx`; `@media print` in `App.css` hides the rest of the page).
+  - **PDF import** reads the PDF's text in the browser with `pdfjs-dist` (`client/src/pdfText.js`) and puts it in the import paste box for the cadet to tidy; table columns become tabs. Scanned PDFs (pictures) can't be read.
 - **No login.** Don't add accounts or authentication. Portal info is public and read-only. The only exception is study decks: anyone can create one, and each deck has an **edit code** (stored hashed) that's needed to edit or delete it.
 
 ## Tech Stack
 
 - **Server:** Python 3 + Flask (a REST API that returns JSON)
-- **Webpage:** React (calls the Flask API with `fetch`), with `react-router` for page URLs (`/`, `/quizlet`, ...)
-- **Data storage:** MySQL on TiDB Cloud (free Serverless tier), using the `pymysql` driver. Connection settings come from environment variables (`server/.env` locally, Vercel project settings online). With no settings (no `DB_HOST`), the server uses the JSON files in `server/data/` instead (`file_storage.py`), so it still runs on a computer without the database password. Decks saved that way stay on that computer.
+- **Webpage:** React (calls the Flask API with `fetch`), with `react-router` for page URLs (`/`, `/quizlet`, ...). `pdfjs-dist` reads PDFs for deck import.
+- **Data storage:** MySQL on TiDB Cloud (free Serverless tier), using the `pymysql` driver. Connection settings come from environment variables (`server/.env` locally, Vercel project settings online).
 - **Hosting:** Vercel. `vercel.json` builds the React app from `client/` and runs Flask as a Python serverless function through `api/index.py`. The Vercel project's Root Directory must be the repo root.
 
 ## Project Layout
@@ -23,25 +28,28 @@ CadetPortal/
 ├── vercel.json          # Vercel build settings + /api and page rewrites
 ├── requirements.txt     # Python packages Vercel installs (keep in sync with server/requirements.txt)
 ├── server/              # Flask backend
-│   ├── app.py           # Starts the server and defines routes; picks storage.py or file_storage.py
-│   ├── db.py            # Opens MySQL connections; fetch_all / fetch_one helpers; database_is_set_up
+│   ├── app.py           # Starts the server and defines routes
+│   ├── db.py            # Opens MySQL connections; fetch_all / fetch_one helpers
 │   ├── storage.py       # Every query that reads or saves data
-│   ├── file_storage.py  # The same functions as storage.py, using the JSON files (used when no database is set up)
-│   ├── data/            # JSON files for file_storage.py (links, ferry, shuttle, uod, announcements, decks)
 │   ├── decks.py         # Study deck input checks and edit codes
 │   ├── setup_database.py # Run once: creates the tables and fills empty ones from starting_data.py
 │   ├── starting_data.py # Data a NEW database starts with (links, ferry, shuttle, example decks)
 │   ├── update_uod.py    # Manual UOD update: python update_uod.py "Class B" "notes" (uses storage.save_uod)
+│   ├── change_setting.py # Turns settings on/off: python change_setting.py ferry_running true
 │   ├── .env.example     # Template for server/.env (database settings; .env is never committed)
 │   ├── conftest.py      # Test setup: uses a separate test database
-│   ├── tests/           # pytest tests (test_decks.py, test_deck_routes.py, test_uod.py, test_file_storage.py)
+│   ├── tests/           # pytest tests (test_decks.py, test_deck_routes.py, test_uod.py, test_portal_routes.py)
 │   └── requirements.txt # Python dependencies (flask, pymysql, certifi, python-dotenv, pytest)
 ├── client/              # React frontend
 │   └── src/
 │       ├── main.jsx     # Starts React inside a BrowserRouter
 │       ├── App.jsx      # Top bar + the list of page routes
 │       ├── api.js       # fetchJson: every API call goes through it; failures become readable Error messages
-│       ├── studyHelpers.js # Shared non-component helpers (shuffle, keyboard checks, answer checking, .txt export)
+│       ├── studyHelpers.js # Shared non-component helpers (shuffle, keyboard checks, answer checking, .txt export, clipboard, and the localStorage helpers for recent decks, stars, and progress)
+│       ├── pdfText.js   # Reads a PDF's text in the browser (pdfjs-dist, loaded only when a PDF is picked)
+│       ├── deckSearch.js # Deck search on /quizlet: waits until typing stops and ignores late answers (tested in deckSearch.test.js)
+│       ├── study.css    # Styles for progress, stars, the "Study" picker, and the banner's recent decks; imported by DeckView, QuizletHome, and QuizletCard
+│       ├── portal.css   # Styles for the home page extras (link filter, next shuttle, "New" tag) and NotFound; loaded after App.css
 │       └── components/  # One component per file (HomePage, QuizletHome, DeckView, Flashcards, Learn, Write, Test, Match, DeckEditor, ...)
 ├── README.md
 └── CLAUDE.md
@@ -69,11 +77,10 @@ Keep this layout up to date if the structure changes.
 
 ## Data (MySQL)
 
-- Tables: `links`, `announcements`, `uod` (one row, id 1), `schedules` (ferry and shuttle, each stored whole as JSON), `decks`, `cards`. They are defined in `setup_database.py`.
+- Tables: `links`, `announcements`, `uod` (one row, id 1), `schedules` (ferry and shuttle, each stored whole as JSON), `decks`, `cards`, `settings` (name/value switches), `edit_code_failures` (wrong edit codes per deck; after `MAX_WRONG_EDIT_CODES` the deck is locked for `LOCKOUT_SECONDS`, see `decks.py` and `check_edit_code` in `app.py`). They are defined in `setup_database.py`. When you add a table, run `python setup_database.py` against the shared database before deploying.
 - All database reading and writing goes through the functions in `storage.py`. Routes should not run SQL directly.
 - Always pass values with `%s` placeholders (never build SQL by adding strings together) so queries are safe from SQL injection.
-- The live site's data lives only in the database. `starting_data.py` is only copied into empty tables by `setup_database.py`.
-- `file_storage.py` is the no-database fallback: it has the same functions as `storage.py`, using the files in `server/data/`. When you add or change a function in `storage.py`, make the same change in `file_storage.py`.
+- The database is the only place data lives; there are no data files. `starting_data.py` is only copied into empty tables by `setup_database.py`. So the 7 example decks in `STARTING_DECKS` (ids 1–7) only appear in a new database; changing them does not change the live site's decks.
 - `storage.py` returns plain lists and dicts in the shapes documented above each route in `app.py`. Dates are sent as text, e.g. `"2026-10-01"`.
 - Example announcement record:
   ```json
@@ -83,7 +90,10 @@ Keep this layout up to date if the structure changes.
 ## Frontend Conventions
 
 - Call the API with `fetchJson` from `client/src/api.js`, never `fetch` directly. Catch errors and show them to the cadet (an `errorMessage` state rendered as `<p className="error-message" role="alert">`). Never leave a page stuck on "Loading..." or a button that silently fails.
-- Deck import goes through a preview (`ImportPreview` in `DeckEditor.jsx`): malformed lines are listed by line number and never added silently. Client checks mirror the server's (`MAX_CARD_TEXT_LENGTH`).
+- The deck editor is split into `DeckEditor.jsx` (the page, sections, sticky save bar), `CardEditorRow.jsx` (one card, auto-growing text boxes) and `CardImport.jsx` (the collapsible import panel).
+- Deck import goes through a preview (`ImportPreview` in `CardImport.jsx`): malformed lines are listed by line number and never added silently. Client checks mirror the server's (`MAX_CARD_TEXT_LENGTH`).
+- Browser-only data uses localStorage. New code should go through helpers in `studyHelpers.js` rather than calling `localStorage` in components (the helpers survive blocked storage and bad JSON). Keys: `cadetPortal.recentDecks`, `cadetPortal.starred.<deckId>`, `cadetPortal.known.<deckId>`, and `match-best-<deckId>` (saved by `Match.jsx` itself).
+- Cards have no ids, so stars and progress identify a card by `makeCardKey(card)` (its term + definition). Editing a card's text resets its star and progress; DeckView drops stale keys with `keepKeysInDeck` when a deck loads.
 
 ## API Conventions
 
@@ -95,10 +105,12 @@ Keep this layout up to date if the structure changes.
 
 Use two terminals, one for each part:
 
-- Server: `cd server`, `pip install -r requirements.txt` (first time only), then `python app.py`. It runs on http://localhost:5000. To use the shared database instead of the JSON files, first copy `.env.example` to `.env` and fill it in (first time only); `python setup_database.py` only fills a brand-new database.
+- Server: `cd server`, `pip install -r requirements.txt` (first time only), copy `.env.example` to `.env` and fill it in (first time only), `python setup_database.py` (first time only), then `python app.py`. It runs on http://localhost:5000.
 - Webpage: `cd client`, `npm install` (first time only), then `npm run dev`. Open http://localhost:5173.
 
-Tests: `cd server`, then `python -m pytest`. The route tests use the separate `TEST_DB_NAME` database and are skipped if no database is configured; `test_file_storage.py` always runs, in a temporary folder. Add or update tests when changing `decks.py`, `storage.py`, `file_storage.py`, or the deck routes.
+Tests: `cd server`, then `python -m pytest`. The route tests use the separate `TEST_DB_NAME` database and are skipped if no database is configured. Add or update tests when changing `decks.py`, `storage.py`, or any route. The `client` fixture empties `decks`, `cards`, `edit_code_failures`, and `settings` before each test.
+
+Client tests: `cd client`, then `npm test`. They use Node's built-in test runner (`node --test`, no extra library) and live next to the code as `*.test.js` (e.g. `src/deckSearch.test.js`). Only plain `.js` helpers are tested this way, not React components, so keep logic worth testing in plain functions.
 
 The Vite dev server forwards every `/api/...` request to Flask (see `client/vite.config.js`), so React code calls `fetch("/api/...")` with no full URL and no CORS setup.
 

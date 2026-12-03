@@ -1,0 +1,286 @@
+/*
+ * study.css
+ *
+ * Styles for study progress and stars: the "Got it / Still learning"
+ * buttons in Flashcards, star buttons, the deck progress bar, the "Study"
+ * picker, known counts on deck tiles, and the recent decks in the home page
+ * banner. It uses the color variables from App.css (--gold, --border, ...).
+ * It is imported by DeckView.jsx, QuizletHome.jsx and QuizletCard.jsx.
+ */
+
+/* ---------- Deck page: progress bar and copy link (DeckView.jsx) ---------- */
+
+.deck-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.deck-progress-text {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.deck-progress-text .text-button {
+  margin-top: 0;
+  font-size: 13px;
+}
+
+.copy-message {
+  margin: -8px 0 12px;
+  overflow-wrap: anywhere;
+}
+
+/* The "Study" picker and the "definition first" switch, side by side. */
+.study-switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.card-filter-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.card-filter-label select {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: #fff;
+  font: inherit;
+}
+
+/* ---------- Stars ---------- */
+
+/* The "☆ Star" button above the flashcard. */
+.star-button {
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background-color: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.star-button:hover {
+  border-color: var(--gold);
+}
+
+.star-button.starred {
+  border-color: var(--gold);
+  background-color: var(--gold-light);
+  color: #8a6d12;
+}
+
+/* The small ☆ at the end of each row in "All terms". */
+.star-icon {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.star-icon:hover {
+  background-color: var(--gold-light);
+}
+
+.star-icon.starred {
+  color: var(--gold);
+}
+
+/* "All terms" rows with a star: term, definition, then the star button. */
+.term-row.term-row-starrable {
+  grid-template-columns: 1fr 2fr 32px;
+  align-items: center;
+}
+
+.known-check {
+  color: #2e7d32;
+}
+
+/* ---------- Flashcards: Got it / Still learning (Flashcards.jsx) ---------- */
+
+/* Tally on the left, star on the right, just above the card. */
+.flashcard-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.know-count {
+  margin-right: 12px;
+  font-weight: 600;
+}
+
+.know-count.known {
+  color: #2e7d32;
+}
+
+.know-count.learning {
+  color: #c0392b;
+}
+
+.know-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 16px 0 8px;
+}
+
+.know-button {
+  padding: 14px;
+  border: 2px solid;
+  border-radius: 12px;
+  background-color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.know-button.learning {
+  border-color: #e8b4ad;
+  color: #c0392b;
+}
+
+.know-button.learning:hover {
+  background-color: #fbeaea;
+}
+
+.know-button.known {
+  border-color: #a5d6a7;
+  color: #2e7d32;
+}
+
+.know-button.known:hover {
+  background-color: #e8f5e9;
+}
+
+/* The end-of-round summary. */
+.round-summary {
+  text-align: center;
+}
+
+.round-summary-title {
+  margin: 0 0 12px;
+}
+
+.round-summary-counts {
+  margin-bottom: 16px;
+}
+
+.round-summary .study-buttons {
+  justify-content: center;
+}
+
+/* ---------- Deck tiles (QuizletHome.jsx) ---------- */
+
+.known-count {
+  color: #2e7d32;
+  font-weight: 600;
+}
+
+/* ---------- Home page banner: recent decks (QuizletCard.jsx) ---------- */
+
+.banner-recent {
+  margin-top: 24px;
+}
+
+.banner-recent-label {
+  margin: 0 0 10px;
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.banner-recent-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+/* One recent deck: a see-through tile on the dark banner. */
+.banner-recent-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  text-decoration: none;
+  transition: border-color 0.2s, transform 0.2s;
+}
+
+.banner-recent-deck:hover {
+  border-color: var(--gold);
+  transform: translateY(-2px);
+}
+
+.banner-recent-course {
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.banner-recent-title {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.banner-recent-known {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 12px;
+}
+
+/* A thin progress bar under each recent deck. */
+.banner-recent-track {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+
+.banner-recent-fill {
+  display: block;
+  height: 100%;
+  background-color: var(--gold);
+}
+
+/* ---------- Phones ---------- */
+
+@media (max-width: 700px) {
+  .term-row.term-row-starrable {
+    grid-template-columns: 1fr 32px;
+  }
+
+  /* On phones the definition goes under the term, beside the star. */
+  .term-row.term-row-starrable > span:nth-child(2) {
+    grid-column: 1;
+  }
+
+  .term-row.term-row-starrable .star-icon {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}

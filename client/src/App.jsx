@@ -9,6 +9,7 @@
  *        /quizlet/new             -> make a new deck
  *        /quizlet/:deckId         -> study one deck with flashcards
  *        /quizlet/:deckId/edit    -> edit one deck
+ *        anything else            -> "Page not found"
  */
 
 import { Link, Route, Routes } from "react-router";
@@ -16,6 +17,7 @@ import HomePage from "./components/HomePage.jsx";
 import QuizletHome from "./components/QuizletHome.jsx";
 import DeckView from "./components/DeckView.jsx";
 import DeckEditor from "./components/DeckEditor.jsx";
+import NotFound from "./components/NotFound.jsx";
 
 /**
  * App - the top-level component of the portal.
@@ -50,6 +52,8 @@ function App() {
         <Route path="/quizlet/new" element={<DeckEditor />} />
         <Route path="/quizlet/:deckId" element={<DeckView />} />
         <Route path="/quizlet/:deckId/edit" element={<DeckEditor />} />
+        {/* "*" matches any URL not listed above. */}
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </div>
   );
