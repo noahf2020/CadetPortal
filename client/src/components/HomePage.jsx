@@ -2,7 +2,8 @@
  * HomePage.jsx
  *
  * The portal's home page (URL "/"): the Quick Links carousel, then a grid
- * of info cards (UOD, ferry hours, shuttle times, study decks, announcements).
+ * of info cards (a big study decks banner first, then UOD, ferry hours,
+ * shuttle times, and announcements).
  */
 
 import UniformOfTheDay from "./UniformOfTheDay.jsx";
@@ -23,10 +24,11 @@ function HomePage() {
 
       <main className="page">
         <div className="info-grid">
+          {/* Study decks go first so cadets see them right away */}
+          <QuizletCard />
           <UniformOfTheDay />
           <FerryHours />
           <ShuttleTimes />
-          <QuizletCard />
           <Announcements />
         </div>
       </main>

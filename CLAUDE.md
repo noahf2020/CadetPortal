@@ -5,7 +5,7 @@ A long-term CY300 project: a web portal for West Point cadets made of a **Python
 ## Scope
 
 - **In scope (this repo):** the portal. It shows quick links to common services (Regulation Wizard, Citemate, etc.), ferry hours, the Uniform of the Day (UOD) and announcements.
-- **Study decks ("Cadet Quizlet") at `/quizlet`:** cadets search flashcard decks by class, instructor, or topic, study them, and make/edit their own. Decks are saved in the `decks` and `cards` tables. Study modes: Flashcards, Learn (self-graded, progress saved in localStorage), and Test (multiple choice), switched with tabs on the deck page. Study modes receive cards as `{ front, back }` (DeckView swaps them for "definition first"). Possible future modes: Match.
+- **Study decks ("Cadet Quizlet") at `/quizlet`:** cadets search flashcard decks by class, instructor, or topic, study them, and make/edit their own. Decks are saved in the `decks` and `cards` tables. Study modes: Flashcards, Learn, Write, Test, and Match, switched with tabs on the deck page. Flashcards receives cards as `{ front, back }` (DeckView swaps them for "definition first"); the other modes receive the deck's `{ term, definition }` cards. Planned: progress tracking (browser localStorage) and PDF-to-deck.
 - **No login.** Don't add accounts or authentication. Portal info is public and read-only. The only exception is study decks: anyone can create one, and each deck has an **edit code** (stored hashed) that's needed to edit or delete it.
 
 ## Tech Stack
@@ -39,8 +39,8 @@ CadetPortal/
 │       ├── main.jsx     # Starts React inside a BrowserRouter
 │       ├── App.jsx      # Top bar + the list of page routes
 │       ├── api.js       # fetchJson: every API call goes through it; failures become readable Error messages
-│       ├── studyHelpers.js # Shared non-component helpers (shuffle, keyboard checks, .txt export)
-│       └── components/  # One component per file (HomePage, QuizletHome, DeckView, Flashcards, Learn, Test, DeckEditor, ...)
+│       ├── studyHelpers.js # Shared non-component helpers (shuffle, keyboard checks, answer checking, .txt export)
+│       └── components/  # One component per file (HomePage, QuizletHome, DeckView, Flashcards, Learn, Write, Test, Match, DeckEditor, ...)
 ├── README.md
 └── CLAUDE.md
 ```

@@ -1,28 +1,49 @@
 /**
  * QuizletCard.jsx
  *
- * A card on the home page that sends cadets to the study decks (/quizlet).
+ * The big "Cadet Quizlet" banner at the top of the home page. It shows what
+ * the study decks can do and links to browsing decks (/quizlet) and making a
+ * new deck (/quizlet/new).
  */
 
 import { Link } from "react-router";
 
+// The study modes a cadet can use on any deck. Shown as small tags in the banner.
+const STUDY_MODES = ["Flashcards", "Learn", "Write", "Test", "Match"];
+
 /**
- * QuizletCard - a short description of the study decks and a button to open them.
- * @returns The study decks card (it stretches across the full grid width).
+ * QuizletCard - a large banner that promotes the study decks.
+ * @returns The study decks banner (it stretches across the full grid width).
  */
 function QuizletCard() {
   return (
     <section className="card wide quizlet-card">
-      <div>
+      <div className="quizlet-card-text">
         <p className="card-label">Cadet Quizlet</p>
-        <p className="uod-uniform">Study Decks</p>
-        <p className="muted">
-          Flashcards made by cadets. Find decks for your class or your instructor.
+        <h2 className="quizlet-card-title">Study smarter for your next WPR.</h2>
+        <p className="quizlet-card-description">
+          Flashcard decks made by cadets. Search by class, instructor, or topic,
+          or make your own deck in a few minutes.
         </p>
+
+        {/* One small tag for each study mode */}
+        <div className="quizlet-mode-list">
+          {STUDY_MODES.map((modeName) => (
+            <span key={modeName} className="quizlet-mode-tag">
+              {modeName}
+            </span>
+          ))}
+        </div>
       </div>
-      <Link to="/quizlet" className="button">
-        Start studying →
-      </Link>
+
+      <div className="quizlet-card-buttons">
+        <Link to="/quizlet" className="button quizlet-big-button">
+          Browse decks →
+        </Link>
+        <Link to="/quizlet/new" className="button secondary quizlet-big-button">
+          + Make a deck
+        </Link>
+      </div>
     </section>
   );
 }

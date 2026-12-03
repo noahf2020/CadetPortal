@@ -1,358 +1,368 @@
 /**
  * Test.jsx
  *
- * The Test study mode: a multiple-choice quiz with a score at the end.
- *   1. Setup:    the cadet picks how many questions to answer.
- *   2. Question: shows the front of a card and up to 4 possible answers.
- *                After picking, the right answer turns green (and a wrong pick red).
- *   3. Results:  the score, plus a list of every question that was missed.
- *
- * Keyboard: 1-4 pick an answer, Enter goes to the next question.
+ * The Test study mode. Cadets pick how many questions they want and which
+ * kinds (multiple choice, true/false, written). They answer the whole test
+ * on one page, then submit it to see their score and the right answers.
  */
 
-import { useEffect, useState } from "react";
-import { makeNumberList, shouldIgnoreKey, shuffleList } from "../studyHelpers.js";
+import { useState } from "react";
+import { shuffleCards, makeChoices, answerIsClose } from "../studyHelpers.js";
 
-// The most answer choices shown for one question.
-const MAX_CHOICES = 4;
-// The question counts a cadet can pick from (only ones that fit the deck are shown).
-const QUESTION_COUNT_OPTIONS = [5, 10, 20];
+// How many options a multiple-choice question shows.
+const CHOICE_COUNT = 4;
 
 /**
- * getUniqueBacks - lists every different "back" in the deck, with no repeats.
- * Wrong answers are picked from this list.
- * @param {Array} cards - The cards, each { front, back }.
- * @returns {Array} The different back texts.
+ * makeTrueFalseQuestion - pairs a term with either its real definition or a
+ * different card's definition (about half the time each).
+ * @param {Array} cards - All cards in the deck.
+ * @param {Object} card - The card the question is about.
+ * @returns {Object} A true/false question.
  */
-function getUniqueBacks(cards) {
-  const uniqueBacks = [];
-  for (const card of cards) {
-    if (!uniqueBacks.includes(card.back)) {
-      uniqueBacks.push(card.back);
-    }
-  }
-  return uniqueBacks;
-}
-
-/**
- * makeQuestion - builds one multiple-choice question from a card.
- * @param {Object} card - The card to ask about, { front, back }.
- * @param {Array} uniqueBacks - Every different back in the deck.
- * @returns {Object} { prompt, correctAnswer, choices } where choices is a
- *   shuffled list that includes the correct answer.
- */
-function makeQuestion(card, uniqueBacks) {
-  // Every back except this card's own answer can be a wrong choice.
-  const wrongAnswers = [];
-  for (const back of uniqueBacks) {
-    if (back !== card.back) {
-      wrongAnswers.push(back);
+function makeTrueFalseQuestion(cards, card) {
+  // Find definitions from other cards that we could show as a "false" pairing.
+  const otherDefinitions = [];
+  for (const otherCard of cards) {
+    if (otherCard.definition !== card.definition) {
+      otherDefinitions.push(otherCard.definition);
     }
   }
 
-  const pickedWrongAnswers = shuffleList(wrongAnswers).slice(0, MAX_CHOICES - 1);
-  return {
-    prompt: card.front,
-    correctAnswer: card.back,
-    choices: shuffleList([card.back, ...pickedWrongAnswers]),
-  };
+  const showWrongDefinition = otherDefinitions.length > 0 && Math.random() < 0.5;
+  if (showWrongDefinition) {
+    const randomIndex = Math.floor(Math.random() * otherDefinitions.length);
+    return { card: card, type: "truefalse", shownDefinition: otherDefinitions[randomIndex], isTrue: false };
+  }
+  return { card: card, type: "truefalse", shownDefinition: card.definition, isTrue: true };
 }
 
 /**
- * makeTest - builds a list of questions from random cards in the deck.
- * @param {Array} cards - The cards, each { front, back }.
- * @param {number} questionCount - How many questions to make.
- * @returns {Array} The questions (see makeQuestion).
+ * makeTestQuestion - builds one question of the given type about a card.
+ * @param {Array} cards - All cards in the deck.
+ * @param {Object} card - The card the question is about.
+ * @param {string} type - "choice", "truefalse", or "written".
+ * @returns {Object} The question.
  */
-function makeTest(cards, questionCount) {
-  const uniqueBacks = getUniqueBacks(cards);
-  const pickedCardNumbers = shuffleList(makeNumberList(cards.length)).slice(0, questionCount);
+function makeTestQuestion(cards, card, type) {
+  if (type === "choice") {
+    const choices = makeChoices(cards, card, CHOICE_COUNT);
+    // A deck with only one term can't make wrong options, so ask it as written instead.
+    if (choices.length > 1) {
+      return { card: card, type: "choice", choices: choices };
+    }
+  }
+  if (type === "truefalse") {
+    return makeTrueFalseQuestion(cards, card);
+  }
+  return { card: card, type: "written" };
+}
 
+/**
+ * makeTest - builds a whole test.
+ * @param {Array} cards - All cards in the deck.
+ * @param {number} questionCount - How many questions to ask.
+ * @param {Array} types - The question types to use, e.g. ["choice", "written"].
+ * @returns {Array} The questions, each about a different card.
+ */
+function makeTest(cards, questionCount, types) {
+  const pickedCards = shuffleCards(cards).slice(0, questionCount);
   const questions = [];
-  for (const cardNumber of pickedCardNumbers) {
-    questions.push(makeQuestion(cards[cardNumber], uniqueBacks));
+  for (const card of pickedCards) {
+    // Give each question a random type from the ones the cadet picked.
+    const type = types[Math.floor(Math.random() * types.length)];
+    questions.push(makeTestQuestion(cards, card, type));
   }
   return questions;
 }
 
 /**
- * Test - a multiple-choice quiz with a score at the end.
- * @param {Object} props
- * @param {Array} props.cards - The cards, each { front, back }.
- * @param {string} props.frontLabel - What the question shows, e.g. "Term".
- * @param {string} props.backLabel - What the answers are, e.g. "Definition".
- * @returns The setup screen, a question, or the results.
+ * answerIsRight - grades one answer.
+ * @param {Object} question - The question.
+ * @param {string} answer - The cadet's answer ("" if they skipped it).
+ * @returns {boolean} true if the answer is right.
  */
-function Test({ cards, frontLabel, backLabel }) {
-  // Which screen is showing: "setup", "question", or "results".
-  const [screen, setScreen] = useState("setup");
-  // How many questions the cadet picked. Starts at 10, or fewer for small decks.
+function answerIsRight(question, answer) {
+  if (question.type === "choice") {
+    return answer === question.card.term;
+  }
+  if (question.type === "truefalse") {
+    const correctAnswer = question.isTrue ? "true" : "false";
+    return answer === correctAnswer;
+  }
+  return answerIsClose(answer, question.card.term);
+}
+
+/**
+ * Test - runs the Test study mode.
+ * @param {Object} props
+ * @param {Array} props.cards - The deck's cards, each { term, definition }.
+ * @returns The test setup form, the test itself, or the graded test.
+ */
+function Test({ cards }) {
+  // "setup" (choosing options), "taking" (answering), or "graded" (showing results).
+  const [phase, setPhase] = useState("setup");
+  // Setup options.
   const [questionCount, setQuestionCount] = useState(Math.min(10, cards.length));
-  // The questions for this test.
+  const [useChoice, setUseChoice] = useState(true);
+  const [useTrueFalse, setUseTrueFalse] = useState(true);
+  const [useWritten, setUseWritten] = useState(true);
+  // The test questions, and the cadet's answer to each one (same order).
   const [questions, setQuestions] = useState([]);
-  // Which question is showing, starting at 0.
-  const [questionNumber, setQuestionNumber] = useState(0);
-  // The answer the cadet picked for the current question (null until they pick).
-  const [chosenAnswer, setChosenAnswer] = useState(null);
-  // Every answer so far, each { prompt, chosenAnswer, correctAnswer }.
   const [answers, setAnswers] = useState([]);
 
-  // A test needs at least two different answers, or there is nothing to choose between.
-  const hasEnoughCards = getUniqueBacks(cards).length >= 2;
-
-  /** Build a new set of questions and show the first one. */
+  /** Build a new test from the setup options and start it. */
   function startTest() {
-    setQuestions(makeTest(cards, questionCount));
-    setQuestionNumber(0);
-    setChosenAnswer(null);
-    setAnswers([]);
-    setScreen("question");
+    const types = [];
+    if (useChoice) types.push("choice");
+    if (useTrueFalse) types.push("truefalse");
+    if (useWritten) types.push("written");
+
+    const newQuestions = makeTest(cards, questionCount, types);
+    // Start every answer blank.
+    const blankAnswers = [];
+    for (let i = 0; i < newQuestions.length; i++) {
+      blankAnswers.push("");
+    }
+
+    setQuestions(newQuestions);
+    setAnswers(blankAnswers);
+    setPhase("taking");
   }
 
   /**
-   * Record the cadet's answer to the current question.
-   * @param {string} answer - The choice they picked.
+   * Save the cadet's answer to one question.
+   * @param {number} questionIndex - Which question.
+   * @param {string} answer - The new answer.
    */
-  function chooseAnswer(answer) {
-    if (chosenAnswer !== null) {
-      return; // already answered this question
-    }
-    const question = questions[questionNumber];
-    setChosenAnswer(answer);
-    setAnswers([
-      ...answers,
-      { prompt: question.prompt, chosenAnswer: answer, correctAnswer: question.correctAnswer },
-    ]);
+  function setAnswer(questionIndex, answer) {
+    const newAnswers = [...answers];
+    newAnswers[questionIndex] = answer;
+    setAnswers(newAnswers);
   }
 
-  /** Go to the next question, or to the results after the last one. */
-  function goToNextQuestion() {
-    if (chosenAnswer === null) {
-      return; // must answer first
+  /** Grade the test, after checking with the cadet if some questions are blank. */
+  function submitTest() {
+    let blankCount = 0;
+    for (const answer of answers) {
+      if (answer.trim() === "") {
+        blankCount = blankCount + 1;
+      }
     }
-    if (questionNumber === questions.length - 1) {
-      setScreen("results");
-    } else {
-      setQuestionNumber(questionNumber + 1);
-      setChosenAnswer(null);
-    }
-  }
-
-  // Keyboard shortcuts (see the note at the top of the file).
-  useEffect(() => {
-    /**
-     * Run the matching action for a key press.
-     * @param {KeyboardEvent} event - The key press.
-     */
-    function handleKeyDown(event) {
-      if (shouldIgnoreKey(event) || screen !== "question") {
+    if (blankCount > 0) {
+      const keepGoing = window.confirm(blankCount + " question(s) are blank. Submit anyway?");
+      if (!keepGoing) {
         return;
       }
-      const choices = questions[questionNumber].choices;
-      // "1" picks the first choice, "2" the second, and so on.
-      const choiceIndex = Number(event.key) - 1;
-      if (choiceIndex >= 0 && choiceIndex < choices.length) {
-        chooseAnswer(choices[choiceIndex]);
-      } else if (event.key === "Enter") {
-        goToNextQuestion();
-      }
     }
+    setPhase("graded");
+    window.scrollTo(0, 0); // jump up so the score is the first thing they see
+  }
 
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  });
+  /**
+   * Pick the CSS class for an option button (multiple choice or true/false).
+   * While taking the test it shows which option is picked. After grading it
+   * shows the right option in green and a wrong pick in red.
+   * @param {string} answer - The cadet's answer to the question.
+   * @param {string} option - The option's value.
+   * @param {string} correctOption - The value of the right option.
+   * @returns {string} The class names.
+   */
+  function optionClassName(answer, option, correctOption) {
+    if (phase === "taking") {
+      return option === answer ? "choice-button selected" : "choice-button";
+    }
+    if (option === correctOption) {
+      return "choice-button correct";
+    }
+    if (option === answer) {
+      return "choice-button wrong";
+    }
+    return "choice-button faded";
+  }
 
-  if (!hasEnoughCards) {
+  // ----- Setup screen. -----
+  if (phase === "setup") {
+    const noTypesPicked = !useChoice && !useTrueFalse && !useWritten;
     return (
-      <section className="card test-box">
-        <p className="muted">Test mode needs at least 2 cards with different answers.</p>
+      <section className="card study-panel">
+        <p className="card-label">Set up your test</p>
+        <div className="test-setup">
+          <label className="setup-row">
+            Questions (max {cards.length})
+            <input
+              className="number-input"
+              type="number"
+              min="1"
+              max={cards.length}
+              value={questionCount}
+              onChange={(event) => setQuestionCount(Number(event.target.value))}
+            />
+          </label>
+          <label className="checkbox-row">
+            <input type="checkbox" checked={useChoice} onChange={() => setUseChoice(!useChoice)} />
+            Multiple choice
+          </label>
+          <label className="checkbox-row">
+            <input type="checkbox" checked={useTrueFalse} onChange={() => setUseTrueFalse(!useTrueFalse)} />
+            True / false
+          </label>
+          <label className="checkbox-row">
+            <input type="checkbox" checked={useWritten} onChange={() => setUseWritten(!useWritten)} />
+            Written
+          </label>
+        </div>
+
+        {noTypesPicked && <p className="error-message">Pick at least one question type.</p>}
+
+        <div className="study-buttons">
+          <button
+            className="button"
+            onClick={startTest}
+            disabled={noTypesPicked || questionCount < 1 || questionCount > cards.length}
+          >
+            Start test
+          </button>
+        </div>
       </section>
     );
   }
 
-  if (screen === "setup") {
-    return (
-      <TestSetup
-        totalCards={cards.length}
-        questionCount={questionCount}
-        setQuestionCount={setQuestionCount}
-        onStart={startTest}
-      />
-    );
+  // Count the right answers (only shown once graded).
+  let rightCount = 0;
+  for (let i = 0; i < questions.length; i++) {
+    if (answerIsRight(questions[i], answers[i])) {
+      rightCount = rightCount + 1;
+    }
   }
+  const scorePercent = Math.round((rightCount / questions.length) * 100);
+  const isGraded = phase === "graded";
 
-  if (screen === "results") {
-    return <TestResults answers={answers} onRetake={startTest} onNewTest={() => setScreen("setup")} />;
-  }
-
-  // screen === "question"
-  const question = questions[questionNumber];
-  const isLastQuestion = questionNumber === questions.length - 1;
-
+  // ----- The test (while taking it, and after grading). -----
   return (
-    <section className="card test-box">
-      <p className="card-label">
-        Question {questionNumber + 1} of {questions.length}
-      </p>
-      <p className="muted small">{frontLabel}</p>
-      <h2 className="test-prompt">{question.prompt}</h2>
-      <p className="muted small">Pick the matching {backLabel.toLowerCase()}:</p>
-
-      <div className="test-choices">
-        {question.choices.map((choice, index) => (
-          <button
-            key={choice}
-            className={getChoiceClass(choice, chosenAnswer, question.correctAnswer)}
-            onClick={() => chooseAnswer(choice)}
-            disabled={chosenAnswer !== null}
-          >
-            <span className="key-hint">{index + 1}</span>
-            {choice}
-          </button>
-        ))}
-      </div>
-
-      {chosenAnswer !== null && (
-        <div className="test-feedback">
-          {/* aria-live makes screen readers announce the result. */}
-          <p aria-live="polite">
-            {chosenAnswer === question.correctAnswer ? "✅ Correct!" : "❌ Not quite."}
+    <section className="study-panel">
+      {isGraded && (
+        <div className="card test-score-card">
+          <p className="card-label">Your score</p>
+          <p className="study-score">
+            {scorePercent}% · {rightCount} / {questions.length} right
           </p>
-          <button className="button" onClick={goToNextQuestion}>
-            {isLastQuestion ? "See results" : "Next"} <span className="key-hint">Enter</span>
-          </button>
+          <div className="study-buttons">
+            <button className="button" onClick={startTest}>
+              New test
+            </button>
+            <button className="button secondary" onClick={() => setPhase("setup")}>
+              Change options
+            </button>
+          </div>
         </div>
       )}
-    </section>
-  );
-}
 
-/**
- * getChoiceClass - picks the CSS class for an answer button, so it can turn
- * green (correct answer) or red (the wrong answer the cadet picked).
- * @param {string} choice - The answer on this button.
- * @param {string|null} chosenAnswer - What the cadet picked, or null if nothing yet.
- * @param {string} correctAnswer - The right answer.
- * @returns {string} The class names for the button.
- */
-function getChoiceClass(choice, chosenAnswer, correctAnswer) {
-  if (chosenAnswer === null) {
-    return "test-choice";
-  }
-  if (choice === correctAnswer) {
-    return "test-choice correct";
-  }
-  if (choice === chosenAnswer) {
-    return "test-choice wrong";
-  }
-  return "test-choice";
-}
+      {questions.map((question, index) => {
+        const answer = answers[index];
+        // After grading, outline each question in green or red.
+        let questionClass = "card test-question";
+        if (isGraded) {
+          questionClass += answerIsRight(question, answer) ? " right" : " missed";
+        }
 
-/**
- * TestSetup - the screen where the cadet picks how many questions to answer.
- * @param {Object} props
- * @param {number} props.totalCards - How many cards are in the deck.
- * @param {number} props.questionCount - The number picked right now.
- * @param {Function} props.setQuestionCount - Changes the number picked.
- * @param {Function} props.onStart - Starts the test.
- * @returns The setup screen.
- */
-function TestSetup({ totalCards, questionCount, setQuestionCount, onStart }) {
-  // Only offer counts smaller than the deck, plus "All".
-  const countOptions = [];
-  for (const count of QUESTION_COUNT_OPTIONS) {
-    if (count < totalCards) {
-      countOptions.push(count);
-    }
-  }
-
-  return (
-    <section className="card test-box">
-      <h2>Test yourself</h2>
-      <p className="muted">Multiple choice. You'll see your score at the end.</p>
-      <label className="test-setup-label">
-        Number of questions
-        <select value={questionCount} onChange={(event) => setQuestionCount(Number(event.target.value))}>
-          {countOptions.map((count) => (
-            <option key={count} value={count}>{count}</option>
-          ))}
-          <option value={totalCards}>All ({totalCards})</option>
-        </select>
-      </label>
-      <button className="button" onClick={onStart}>
-        Start test
-      </button>
-    </section>
-  );
-}
-
-/**
- * TestResults - the score and a list of missed questions.
- * @param {Object} props
- * @param {Array} props.answers - Every answer, each { prompt, chosenAnswer, correctAnswer }.
- * @param {Function} props.onRetake - Starts a new test with the same settings.
- * @param {Function} props.onNewTest - Goes back to the setup screen.
- * @returns The results screen.
- */
-function TestResults({ answers, onRetake, onNewTest }) {
-  const missedAnswers = [];
-  for (const answer of answers) {
-    if (answer.chosenAnswer !== answer.correctAnswer) {
-      missedAnswers.push(answer);
-    }
-  }
-  const correctCount = answers.length - missedAnswers.length;
-  const percent = Math.round((correctCount / answers.length) * 100);
-
-  return (
-    <section className="card test-box">
-      <p className="card-label">Results</p>
-      <h2 className="test-score">
-        {correctCount} / {answers.length} <span className="muted">({percent}%)</span>
-      </h2>
-      <p>{getScoreMessage(percent)}</p>
-
-      {missedAnswers.length > 0 && (
-        <div className="test-missed">
-          <p className="card-label">Missed ({missedAnswers.length})</p>
-          {missedAnswers.map((answer, index) => (
-            <div key={index} className="test-missed-row">
-              <span className="term-word">{answer.prompt}</span>
-              <span>
-                <span className="test-wrong-text">Your answer: {answer.chosenAnswer}</span>
-                <br />
-                <span className="test-right-text">Correct: {answer.correctAnswer}</span>
+        return (
+          <div key={index} className={questionClass}>
+            <div className="study-progress">
+              <span className="card-label">
+                {question.type === "choice" && "Multiple choice"}
+                {question.type === "truefalse" && "True or false"}
+                {question.type === "written" && "Written"}
+              </span>
+              <span className="muted small">
+                {index + 1} / {questions.length}
               </span>
             </div>
-          ))}
+
+            {/* Multiple choice: show the definition, pick the term. */}
+            {question.type === "choice" && (
+              <>
+                <p className="study-prompt">{question.card.definition}</p>
+                <div className="choice-grid">
+                  {question.choices.map((choice) => (
+                    <button
+                      key={choice}
+                      className={optionClassName(answer, choice, question.card.term)}
+                      onClick={() => setAnswer(index, choice)}
+                      disabled={isGraded}
+                    >
+                      {choice}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {/* True/false: is this the right definition for this term? */}
+            {question.type === "truefalse" && (
+              <>
+                <p className="study-prompt">
+                  {question.card.term}
+                  <span className="tf-divider"> = </span>
+                  {question.shownDefinition}
+                </p>
+                <div className="choice-grid">
+                  <button
+                    className={optionClassName(answer, "true", question.isTrue ? "true" : "false")}
+                    onClick={() => setAnswer(index, "true")}
+                    disabled={isGraded}
+                  >
+                    True
+                  </button>
+                  <button
+                    className={optionClassName(answer, "false", question.isTrue ? "true" : "false")}
+                    onClick={() => setAnswer(index, "false")}
+                    disabled={isGraded}
+                  >
+                    False
+                  </button>
+                </div>
+                {isGraded && !question.isTrue && (
+                  <p className="muted small">
+                    {question.card.term} actually means: {question.card.definition}
+                  </p>
+                )}
+              </>
+            )}
+
+            {/* Written: show the definition, type the term. */}
+            {question.type === "written" && (
+              <>
+                <p className="study-prompt">{question.card.definition}</p>
+                <input
+                  className="write-input full-width"
+                  type="text"
+                  placeholder="Type the term"
+                  value={answer}
+                  onChange={(event) => setAnswer(index, event.target.value)}
+                  readOnly={isGraded}
+                />
+                {isGraded && !answerIsRight(question, answer) && (
+                  <p className="feedback wrong">
+                    <span>
+                      The answer is <strong>{question.card.term}</strong>
+                    </span>
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })}
+
+      {!isGraded && (
+        <div className="study-buttons">
+          <button className="button" onClick={submitTest}>
+            Submit test
+          </button>
         </div>
       )}
-
-      <div className="form-buttons">
-        <button className="button" onClick={onRetake}>
-          Retake test
-        </button>
-        <button className="button secondary" onClick={onNewTest}>
-          Change settings
-        </button>
-      </div>
     </section>
   );
-}
-
-/**
- * getScoreMessage - a short message to show with the score.
- * @param {number} percent - The score from 0 to 100.
- * @returns {string} The message.
- */
-function getScoreMessage(percent) {
-  if (percent === 100) {
-    return "Perfect score! 🎉";
-  }
-  if (percent >= 70) {
-    return "Good job. Review the ones you missed below.";
-  }
-  return "Keep studying. Try Learn mode on the ones you missed.";
 }
 
 export default Test;

@@ -3,8 +3,8 @@
  *
  * The page for one deck (URL "/quizlet/:deckId"). It shows:
  *   - the deck's details, with buttons to edit, copy, or export the deck,
- *   - a study mode (Flashcards, Learn, or Test), picked with tabs,
- *   - a switch to study definition-first instead of term-first,
+ *   - a study mode (Flashcards, Learn, Write, Test, or Match), picked with tabs,
+ *   - a switch to study definition-first instead of term-first (Flashcards only),
  *   - a list of every term (Flashcards mode only, hidden until opened).
  * The data comes from GET /api/decks/:deckId
  */
@@ -13,7 +13,9 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import Flashcards from "./Flashcards.jsx";
 import Learn from "./Learn.jsx";
+import Write from "./Write.jsx";
 import Test from "./Test.jsx";
+import Match from "./Match.jsx";
 import { downloadTextFile, makeDeckText } from "../studyHelpers.js";
 import { fetchJson } from "../api.js";
 
@@ -21,7 +23,9 @@ import { fetchJson } from "../api.js";
 const STUDY_MODES = [
   { id: "flashcards", label: "Flashcards" },
   { id: "learn", label: "Learn" },
+  { id: "write", label: "Write" },
   { id: "test", label: "Test" },
+  { id: "match", label: "Match" },
 ];
 
 /**
@@ -54,9 +58,9 @@ function DeckView() {
   const [deck, setDeck] = useState(null);
   // An error message if the deck could not be loaded.
   const [errorMessage, setErrorMessage] = useState("");
-  // Which study mode is showing: "flashcards", "learn", or "test".
+  // Which study mode is showing (an id from STUDY_MODES).
   const [studyMode, setStudyMode] = useState("flashcards");
-  // true to show the definition first and ask for the term.
+  // true to show the definition first (Flashcards mode only).
   const [definitionFirst, setDefinitionFirst] = useState(false);
   // true when the "All terms" list is open. It starts closed so answers stay hidden.
   const [showingAllTerms, setShowingAllTerms] = useState(false);
@@ -96,11 +100,9 @@ function DeckView() {
   const studyCards = makeStudyCards(deck.cards, definitionFirst);
   const frontLabel = definitionFirst ? "Definition" : "Term";
   const backLabel = definitionFirst ? "Term" : "Definition";
-  // Changing this "key" makes React start the study mode over from scratch,
-  // which is what we want when the cadet switches modes or flips the direction.
-  const studyKey = studyMode + "-" + definitionFirst;
-  // Learn progress is saved separately for each deck and each direction.
-  const learnSaveKey = "learn-progress-deck-" + deck.id + (definitionFirst ? "-definition-first" : "-term-first");
+  // Changing this "key" makes React start Flashcards over from scratch,
+  // which is what we want when the cadet flips the direction.
+  const flashcardsKey = "flashcards-" + definitionFirst;
 
   return (
     <main className="page">
@@ -130,7 +132,7 @@ function DeckView() {
       </div>
 
       <div className="study-options">
-        {/* Tabs to switch between study modes. */}
+        {/* Tabs to switch between study modes. The chosen tab gets the "active" class. */}
         <div className="mode-tabs" role="tablist" aria-label="Study mode">
           {STUDY_MODES.map((mode) => (
             <button
@@ -145,25 +147,28 @@ function DeckView() {
           ))}
         </div>
 
-        <label className="toggle-label">
-          <input
-            type="checkbox"
-            checked={definitionFirst}
-            onChange={(event) => setDefinitionFirst(event.target.checked)}
-          />
-          Show definition first
-        </label>
+        {/* The direction switch only applies to Flashcards. */}
+        {studyMode === "flashcards" && (
+          <label className="toggle-label">
+            <input
+              type="checkbox"
+              checked={definitionFirst}
+              onChange={(event) => setDefinitionFirst(event.target.checked)}
+            />
+            Show definition first
+          </label>
+        )}
       </div>
 
+      {/* Show only the chosen study mode. Flashcards gets { front, back } cards;
+          the other modes use the deck's { term, definition } cards directly. */}
       {studyMode === "flashcards" && (
-        <Flashcards key={studyKey} cards={studyCards} frontLabel={frontLabel} backLabel={backLabel} />
+        <Flashcards key={flashcardsKey} cards={studyCards} frontLabel={frontLabel} backLabel={backLabel} />
       )}
-      {studyMode === "learn" && (
-        <Learn key={studyKey} cards={studyCards} frontLabel={frontLabel} backLabel={backLabel} saveKey={learnSaveKey} />
-      )}
-      {studyMode === "test" && (
-        <Test key={studyKey} cards={studyCards} frontLabel={frontLabel} backLabel={backLabel} />
-      )}
+      {studyMode === "learn" && <Learn cards={deck.cards} />}
+      {studyMode === "write" && <Write cards={deck.cards} />}
+      {studyMode === "test" && <Test cards={deck.cards} />}
+      {studyMode === "match" && <Match cards={deck.cards} deckId={deck.id} />}
 
       {/* The list of every term and definition. It is hidden until the cadet asks
           for it, and only offered in Flashcards mode, so it can't give away answers. */}

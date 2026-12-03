@@ -1,19 +1,21 @@
 /**
  * studyHelpers.js
  *
- * Small helper functions shared by the study modes (Flashcards, Learn, Test)
- * and the deck page. None of these are React components.
+ * Small helper functions shared by the study modes
+ * (Flashcards, Learn, Write, Test, and Match) and the deck page.
+ * None of these are React components.
  */
 
 /**
- * shuffleList - makes a shuffled copy of a list.
+ * shuffleCards - makes a shuffled copy of a list of cards
+ * (it works for any list, such as a list of terms or card numbers).
  * It uses the Fisher-Yates method: go from the end of the list to the start,
- * and swap each item with a random item at or before it.
- * @param {Array} items - The items to shuffle (cards, numbers, anything).
- * @returns {Array} A new list with the same items in random order.
+ * and swap each card with a random card at or before it.
+ * @param {Array} cards - The cards to shuffle.
+ * @returns {Array} A new list with the same cards in random order.
  */
-export function shuffleList(items) {
-  const shuffled = [...items]; // copy, so the original list is not changed
+export function shuffleCards(cards) {
+  const shuffled = [...cards]; // copy, so the original list is not changed
   for (let i = shuffled.length - 1; i > 0; i--) {
     const randomIndex = Math.floor(Math.random() * (i + 1));
     const temporary = shuffled[i];
@@ -21,20 +23,6 @@ export function shuffleList(items) {
     shuffled[randomIndex] = temporary;
   }
   return shuffled;
-}
-
-/**
- * makeNumberList - makes the list [0, 1, 2, ..., count - 1].
- * Useful for keeping track of cards by their position in the deck.
- * @param {number} count - How many numbers to make.
- * @returns {Array} The list of numbers.
- */
-export function makeNumberList(count) {
-  const numbers = [];
-  for (let i = 0; i < count; i++) {
-    numbers.push(i);
-  }
-  return numbers;
 }
 
 /**
@@ -96,4 +84,99 @@ export function downloadTextFile(fileName, text) {
 
   // Free the memory now that the download has started.
   URL.revokeObjectURL(url);
+}
+
+/**
+ * makeChoices - builds the options for a multiple-choice question.
+ * The right term is mixed in with wrong terms taken from other cards.
+ * @param {Array} cards - All cards in the deck.
+ * @param {Object} correctCard - The card being asked about.
+ * @param {number} choiceCount - How many options to show (for example 4).
+ * @returns {Array} A shuffled list of term strings, one of which is correctCard.term.
+ */
+export function makeChoices(cards, correctCard, choiceCount) {
+  // Collect every other term in the deck, skipping repeats.
+  const wrongTerms = [];
+  for (const card of cards) {
+    const isRightTerm = card.term === correctCard.term;
+    const alreadyAdded = wrongTerms.includes(card.term);
+    if (!isRightTerm && !alreadyAdded) {
+      wrongTerms.push(card.term);
+    }
+  }
+
+  // Take a random few wrong terms, add the right one, and mix them up.
+  const pickedWrongTerms = shuffleCards(wrongTerms).slice(0, choiceCount - 1);
+  pickedWrongTerms.push(correctCard.term);
+  return shuffleCards(pickedWrongTerms);
+}
+
+/**
+ * normalizeAnswer - tidies up an answer so small differences don't count.
+ * Example: "  Lieutenant-Colonel! " becomes "lieutenantcolonel".
+ * @param {string} text - The answer text.
+ * @returns {string} Lowercase text with punctuation removed and extra spaces squeezed.
+ */
+export function normalizeAnswer(text) {
+  let cleaned = text.toLowerCase();
+  cleaned = cleaned.replace(/[^a-z0-9 ]/g, ""); // drop anything that isn't a letter, digit, or space
+  cleaned = cleaned.replace(/\s+/g, " "); // turn runs of spaces into one space
+  return cleaned.trim();
+}
+
+/**
+ * countTypos - counts the fewest single-letter changes (add, remove, or swap
+ * one letter) needed to turn one word into another. This is called the
+ * "edit distance". Example: "captian" -> "captain" is 2.
+ * @param {string} first - The first text.
+ * @param {string} second - The second text.
+ * @returns {number} The number of changes.
+ */
+export function countTypos(first, second) {
+  // previousRow[j] = changes needed to turn the first i-1 letters of "first"
+  // into the first j letters of "second". We fill it in one row at a time.
+  let previousRow = [];
+  for (let j = 0; j <= second.length; j++) {
+    previousRow.push(j);
+  }
+
+  for (let i = 1; i <= first.length; i++) {
+    const currentRow = [i];
+    for (let j = 1; j <= second.length; j++) {
+      const lettersMatch = first[i - 1] === second[j - 1];
+      const swapCost = previousRow[j - 1] + (lettersMatch ? 0 : 1);
+      const removeCost = previousRow[j] + 1;
+      const addCost = currentRow[j - 1] + 1;
+      currentRow.push(Math.min(swapCost, removeCost, addCost));
+    }
+    previousRow = currentRow;
+  }
+
+  return previousRow[second.length];
+}
+
+/**
+ * answerIsClose - checks a typed answer, forgiving case, punctuation,
+ * and a small typo in longer answers.
+ * @param {string} typedAnswer - What the cadet typed.
+ * @param {string} correctAnswer - The right answer from the card.
+ * @returns {boolean} true if the typed answer counts as correct.
+ */
+export function answerIsClose(typedAnswer, correctAnswer) {
+  const typed = normalizeAnswer(typedAnswer);
+  const correct = normalizeAnswer(correctAnswer);
+
+  if (typed === "") {
+    return false;
+  }
+
+  // Short answers (like "CPT") must be exact. Longer ones can have a typo or two.
+  let allowedTypos = 0;
+  if (correct.length >= 10) {
+    allowedTypos = 2;
+  } else if (correct.length >= 5) {
+    allowedTypos = 1;
+  }
+
+  return countTypos(typed, correct) <= allowedTypos;
 }

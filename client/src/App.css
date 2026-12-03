@@ -442,16 +442,68 @@ body {
 
 /* ---------- Study decks (Quizlet) ---------- */
 
-/* The study decks card on the home page: text on the left, button on the right. */
+/* The big study decks banner on the home page: text on the left, buttons on
+   the right. It is dark with gold accents so it stands out from the light cards. */
 .quizlet-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 32px;
+  padding: 40px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--black), var(--dark-gray));
+  border: 1px solid var(--gold);
+  box-shadow: var(--shadow-strong);
 }
 
-.quizlet-card p {
-  margin: 4px 0;
+/* The small "CADET QUIZLET" label turns gold on the dark banner. */
+.quizlet-card .card-label {
+  color: var(--gold);
+}
+
+.quizlet-card-title {
+  margin: 0 0 12px;
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.quizlet-card-description {
+  margin: 0 0 20px;
+  max-width: 560px;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 16px;
+}
+
+/* Row of study mode tags (Flashcards, Learn, ...). Wraps on small screens. */
+.quizlet-mode-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quizlet-mode-tag {
+  padding: 4px 12px;
+  border: 1px solid var(--glass-dark-border);
+  border-radius: 999px;
+  background-color: var(--glass-dark);
+  color: var(--gold-light);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* The two buttons are stacked on top of each other. */
+.quizlet-card-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Bigger buttons than the normal .button, centered text. */
+.quizlet-big-button {
+  padding: 14px 28px;
+  font-size: 16px;
+  text-align: center;
 }
 
 /* Page title on the left and a button on the right. */
@@ -884,6 +936,315 @@ body {
   cursor: default;
 }
 
+/* ---------- Study mode tabs (see components/DeckView.jsx) ---------- */
+
+/* A row of pill-shaped tabs inside a light gray track. */
+.mode-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 20px;
+  background-color: var(--border);
+  border-radius: 999px;
+}
+
+.mode-tab {
+  padding: 8px 18px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  background: none;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.mode-tab:hover {
+  color: var(--text);
+}
+
+/* The chosen tab looks like a white button sitting on the track. */
+.mode-tab.active {
+  color: var(--text);
+  background-color: #fff;
+  box-shadow: var(--shadow);
+}
+
+/* ---------- Shared study mode pieces (Write, and later Learn/Test/Match) ---------- */
+
+.study-panel {
+  margin-bottom: 32px;
+}
+
+/* "Definition" on the left, "3 / 10" on the right. */
+.study-progress {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* The big question text. */
+.study-prompt {
+  margin: 16px 0 24px;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.study-score {
+  margin: 8px 0 16px;
+  font-size: 32px;
+  font-weight: 700;
+}
+
+.study-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.missed-list {
+  margin-top: 8px;
+}
+
+/* Green or red box that says whether an answer was right. */
+.feedback {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.feedback.correct {
+  background-color: #e3f5e8;
+  color: #1e7b3c;
+}
+
+.feedback.wrong {
+  background-color: #fbe6e4;
+  color: #c0392b;
+}
+
+/* A button that looks like a plain underlined link. */
+.link-button {
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  text-decoration: underline;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+/* ---------- Write study mode (see components/Write.jsx) ---------- */
+
+/* Answer box on the left, Check/Next button on the right. */
+.write-form {
+  display: flex;
+  gap: 12px;
+}
+
+.write-input {
+  flex: 1;
+  padding: 12px 14px;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background-color: #fff;
+  user-select: text; /* the body turns off text selection; turn it back on for typing */
+}
+
+/* Multiple-choice and true/false options: a 2-column grid of buttons. */
+.choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.choice-button {
+  padding: 14px 16px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background-color: #fff;
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.choice-button:hover:not(:disabled) {
+  border-color: var(--gold);
+}
+
+.choice-button:disabled {
+  cursor: default;
+}
+
+/* The option the cadet picked (before grading). */
+.choice-button.selected {
+  border-color: var(--gold);
+  background-color: var(--gold-light);
+}
+
+/* After answering: the right option is green, a wrong pick is red, the rest fade. */
+.choice-button.correct {
+  border-color: #1e7b3c;
+  background-color: #e3f5e8;
+}
+
+.choice-button.wrong {
+  border-color: #c0392b;
+  background-color: #fbe6e4;
+}
+
+.choice-button.faded {
+  opacity: 0.5;
+}
+
+/* ---------- Learn study mode (see components/Learn.jsx) ---------- */
+
+.learn-progress {
+  margin-bottom: 20px;
+}
+
+/* A gray bar with a gold part that grows as cards are mastered. */
+.progress-track {
+  height: 8px;
+  background-color: var(--border);
+  border-radius: 999px;
+  overflow: hidden; /* keep the gold fill inside the rounded ends */
+}
+
+.progress-fill {
+  height: 100%;
+  background-color: var(--gold);
+  transition: width 0.4s;
+}
+
+/* ---------- Test study mode (see components/Test.jsx) ---------- */
+
+.test-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.setup-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+
+.number-input {
+  width: 80px;
+  padding: 8px 10px;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  user-select: text;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.button:disabled {
+  opacity: 0.4;
+  cursor: default;
+  transform: none;
+}
+
+.test-score-card {
+  margin-bottom: 20px;
+}
+
+/* Each test question is its own card. After grading, a colored left edge shows right/wrong. */
+.test-question {
+  margin-bottom: 16px;
+  border-left: 6px solid transparent;
+}
+
+.test-question.right {
+  border-left-color: #1e7b3c;
+}
+
+.test-question.missed {
+  border-left-color: #c0392b;
+}
+
+.tf-divider {
+  color: var(--gold);
+}
+
+.full-width {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* ---------- Match study mode (see components/Match.jsx) ---------- */
+
+.match-header {
+  margin-bottom: 12px;
+}
+
+.match-timer {
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums; /* digits all the same width so the timer doesn't jiggle */
+}
+
+/* Tiles fill as many columns as fit, each at least 160px wide. */
+.match-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.match-tile {
+  min-height: 110px;
+  padding: 12px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background-color: #fff;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: transform 0.15s, opacity 0.3s;
+}
+
+.match-tile:hover {
+  transform: translateY(-2px);
+}
+
+.match-tile.selected {
+  border-color: var(--gold);
+  background-color: var(--gold-light);
+}
+
+.match-tile.wrong {
+  border-color: #c0392b;
+  background-color: #fbe6e4;
+}
+
+/* Cleared tiles disappear but keep their space so the grid doesn't jump around. */
+.match-tile.matched {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* ---------- Deck form (see components/DeckEditor.jsx) ---------- */
 
 .deck-form {
@@ -1115,6 +1476,15 @@ body {
     align-items: flex-start;
   }
 
+  /* Shrink the study decks banner a little on phones. */
+  .quizlet-card {
+    padding: 24px;
+  }
+
+  .quizlet-card-title {
+    font-size: 26px;
+  }
+
   .form-row,
   .term-row {
     grid-template-columns: 1fr;
@@ -1140,5 +1510,14 @@ body {
 
   .flashcard-controls {
     gap: 8px;
+  }
+
+  /* One column of answer options on small screens. */
+  .choice-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .match-grid {
+    grid-template-columns: 1fr 1fr;
   }
 }

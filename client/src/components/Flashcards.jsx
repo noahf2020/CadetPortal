@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { shouldIgnoreKey, shuffleList } from "../studyHelpers.js";
+import { shouldIgnoreKey, shuffleCards } from "../studyHelpers.js";
 
 /**
  * Flashcards - shows a deck one card at a time.
@@ -66,7 +66,7 @@ function Flashcards({ cards, frontLabel, backLabel }) {
 
   /** Shuffle the cards and start again from the first one. */
   function shuffleDeck() {
-    setStudyCards(shuffleList(cards));
+    setStudyCards(shuffleCards(cards));
     showCard(0);
   }
 
