@@ -23,6 +23,8 @@ import storage
 from db import fetch_one
 from decks import (
     LOCKOUT_SECONDS,
+    MAX_DECKS_PER_HOUR,
+    MAX_REQUEST_BYTES,
     MIN_EDIT_CODE_LENGTH,
     clean_deck_input,
     count_wrong_code,
@@ -33,6 +35,17 @@ from decks import (
 
 # Create the Flask application.
 app = Flask(__name__)
+
+# Refuse any request bigger than MAX_REQUEST_BYTES (Flask answers with a 413
+# error before the route runs), so nobody can send a huge deck.
+app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
+
+
+# A request that is too big gets a JSON error instead of an HTML page.
+@app.errorhandler(413)
+def handle_too_large(error):
+    """Return a JSON error when a request is bigger than MAX_CONTENT_LENGTH."""
+    return jsonify({"error": "That deck is too big to save. Try splitting it into smaller decks."}), 413
 
 
 # If anything goes wrong that a route didn't handle (for example, the database
@@ -153,10 +166,20 @@ def get_deck(deck_id):
 # Request body: { "title", "course", "instructor", "description", "edit_code",
 #                 "cards": [{ "term", "definition" }] }
 # Response: 201 with the new deck (without its edit code).
-# Error: 400 { "error" } if something is missing or wrong.
+# Errors: 400 { "error" } if something is missing or wrong,
+#         429 if this computer already made MAX_DECKS_PER_HOUR decks in the last hour,
+#         413 if the request is bigger than MAX_REQUEST_BYTES.
 @app.route("/api/decks", methods=["POST"])
 def create_deck():
     """Create a new deck and save it to the database."""
+    # Stop one computer from filling the database with decks.
+    now = int(time.time())  # the time right now, in seconds
+    sender = get_sender_address()
+    one_hour_ago = now - 60 * 60
+    if storage.count_recent_deck_creations(sender, one_hour_ago) >= MAX_DECKS_PER_HOUR:
+        message = "You can make at most " + str(MAX_DECKS_PER_HOUR) + " decks an hour. Try again later."
+        return jsonify({"error": message}), 429
+
     data = request.get_json(silent=True)  # silent=True gives None instead of crashing on bad JSON
     new_deck, error = clean_deck_input(data)
     if error is not None:
@@ -168,6 +191,7 @@ def create_deck():
         return jsonify({"error": message}), 400
 
     new_id = storage.create_deck(new_deck, hash_edit_code(edit_code))
+    storage.save_deck_creation(sender, now, one_hour_ago)  # count it toward the hourly limit
     return jsonify(storage.load_deck(new_id)), 201
 
 
@@ -209,6 +233,40 @@ def delete_deck(deck_id):
 
     storage.delete_deck(deck_id)
     return jsonify({"message": "Deck deleted."})
+
+
+# POST /api/decks/<deck_id>/study
+# Counts one study session of a deck (the webpage sends this at most once a
+# day per deck from each browser). No request body is needed.
+# Response: { "study_count" } (the new count).
+# Error: 404 { "error" } if there is no deck with that id.
+@app.route("/api/decks/<int:deck_id>/study", methods=["POST"])
+def study_deck(deck_id):
+    """Add one to a deck's study count."""
+    if storage.load_edit_code_hash(deck_id) is None:  # None means there is no such deck
+        return jsonify({"error": "Deck not found."}), 404
+    return jsonify({"study_count": storage.record_deck_study(deck_id)})
+
+
+def get_sender_address():
+    """
+    Find the internet (IP) address of the computer that sent this request.
+
+    On Vercel, requests pass through Vercel's servers first, so request.remote_addr
+    is Vercel's address. Vercel puts the real sender's address first in the
+    "X-Forwarded-For" header, so that is used when it is there.
+
+    Returns:
+        str: The sender's address, e.g. "203.0.113.7".
+    """
+    forwarded_for = request.headers.get("X-Forwarded-For", "")
+    if forwarded_for != "":
+        # The header can list several addresses ("client, proxy1, proxy2"); the first is the sender.
+        # [:64] keeps it within the deck_creations column, even if the header is junk.
+        return forwarded_for.split(",")[0].strip()[:64]
+    if request.remote_addr is None:
+        return "unknown"
+    return request.remote_addr
 
 
 def check_edit_code(deck_id, data):

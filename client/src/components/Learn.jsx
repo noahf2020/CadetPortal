@@ -224,7 +224,15 @@ function Learn({ cards }) {
   // The progress bar shows at the top of every Learn screen.
   const progressBar = (
     <div className="learn-progress">
-      <div className="progress-track">
+      {/* role="progressbar" and the aria- values let screen readers read the bar's amount. */}
+      <div
+        className="progress-track"
+        role="progressbar"
+        aria-label="Terms mastered"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={masteredPercent}
+      >
         <div className="progress-fill" style={{ width: masteredPercent + "%" }} />
       </div>
       <p className="muted small">
@@ -301,6 +309,7 @@ function Learn({ cards }) {
             className="write-input"
             type="text"
             placeholder="Type the term"
+            aria-label="Your answer"
             value={typedAnswer}
             onChange={(event) => setTypedAnswer(event.target.value)}
             readOnly={result !== null}
@@ -312,20 +321,24 @@ function Learn({ cards }) {
         </form>
       )}
 
-      {result === "correct" && <div className="feedback correct">Correct!</div>}
+      {/* role="status" makes screen readers announce "Correct!" or the right answer.
+          The box is always on the page so the change inside it gets announced. */}
+      <div role="status">
+        {result === "correct" && <div className="feedback correct">Correct!</div>}
 
-      {result === "wrong" && (
-        <div className="feedback wrong">
-          <div>
-            The answer is <strong>{currentCard.term}</strong>. You'll see this card again.
+        {result === "wrong" && (
+          <div className="feedback wrong">
+            <div>
+              The answer is <strong>{currentCard.term}</strong>. You'll see this card again.
+            </div>
+            {question.type === "written" && (
+              <button className="link-button" type="button" onClick={overrideAnswer}>
+                I was right
+              </button>
+            )}
           </div>
-          {question.type === "written" && (
-            <button className="link-button" type="button" onClick={overrideAnswer}>
-              I was right
-            </button>
-          )}
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Multiple choice has no form, so it gets its own Continue button. */}
       {result !== null && question.type === "choice" && (

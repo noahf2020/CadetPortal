@@ -3,8 +3,8 @@
  *
  * Styles for study progress and stars: the "Got it / Still learning"
  * buttons in Flashcards, star buttons, the deck progress bar, the "Study"
- * picker, known counts on deck tiles, and the recent decks in the home page
- * banner. It uses the color variables from App.css (--gold, --border, ...).
+ * picker, known counts on deck tiles, the recent decks in the home page
+ * banner, picking decks for exam prep, and "due for review". It uses the color variables from App.css (--gold, --border, ...).
  * It is imported by DeckView.jsx, QuizletHome.jsx and QuizletCard.jsx.
  */
 
@@ -283,4 +283,101 @@
     grid-row: 1;
     grid-column: 2;
   }
+}
+
+/* ---------- Exam prep: picking decks to study together (QuizletHome.jsx) ---------- */
+
+.select-hint {
+  margin: -8px 0 16px;
+}
+
+/* While picking, deck tiles are buttons. These lines undo the browser's
+   button look so they match the normal tiles. */
+.deck-tile.selectable {
+  position: relative;
+  width: 100%;
+  border: 2px solid transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.deck-tile.selectable.selected {
+  border-color: var(--gold);
+  background-color: #fffaf0;
+}
+
+/* Once the limit is reached, decks that aren't picked can't be added. */
+.deck-tile.selectable:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* The round check box in the tile's top-right corner. */
+.select-check {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.deck-tile.selectable.selected .select-check {
+  border-color: var(--gold);
+  background-color: var(--gold);
+}
+
+/* The dark bar stuck to the bottom of the screen (like the deck editor's save bar). */
+.selection-bar {
+  position: sticky;
+  bottom: 16px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 12px 16px 12px 20px;
+  border-radius: var(--radius);
+  background-color: rgba(15, 15, 16, 0.92);
+  color: #fff;
+  box-shadow: var(--shadow-strong);
+}
+
+.selection-bar-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------- Spaced repetition: "due for review" ---------- */
+
+/* "· 🔁 5 due for review" next to the deck's progress. */
+.due-count {
+  color: #b7791f;
+  font-weight: 600;
+}
+
+/* "12 cards are due for review today [Review now]" in the home page banner. */
+.due-review-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 20px;
+  padding: 12px 16px;
+  border: 1px solid var(--gold);
+  border-radius: 12px;
+  background-color: rgba(201, 162, 39, 0.15);
+  color: #fff;
 }

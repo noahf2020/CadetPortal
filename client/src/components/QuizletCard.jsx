@@ -5,12 +5,20 @@
  * the study decks can do and links to browsing decks (/quizlet) and making a
  * new deck (/quizlet/new). If the cadet has studied decks in this browser,
  * it also lists the last few under "Pick up where you left off", with how
- * many cards they know in each.
+ * many cards they know in each. If any cards are due for review today
+ * (spaced repetition, see reviewSchedule.js), it shows a "Review now" button.
  */
 
 import { useState } from "react";
 import { Link } from "react-router";
-import { countKnownCards, loadRecentDecks } from "../studyHelpers.js";
+import {
+  countKnownCards,
+  listDeckIdsWithReviews,
+  loadRecentDecks,
+  loadReviewSchedule,
+} from "../studyHelpers.js";
+import { listDueKeys, todayText } from "../reviewSchedule.js";
+import { MAX_COMBINED_DECKS, makeStudyLink } from "../comboStudy.js";
 import "../study.css";
 
 // The study modes a cadet can use on any deck. Shown as small tags in the banner.
@@ -20,12 +28,34 @@ const STUDY_MODES = ["Flashcards", "Learn", "Write", "Test", "Match"];
 const RECENT_DECKS_SHOWN = 3;
 
 /**
+ * findDueReviews - how many cards are due for review today, in every deck
+ * this browser has a review schedule for.
+ * @returns {Object} { cardCount, deckIds } - deckIds are the decks with due cards
+ *   (at most MAX_COMBINED_DECKS, so they can all be studied together).
+ */
+function findDueReviews() {
+  const today = todayText();
+  let cardCount = 0;
+  const deckIds = [];
+  for (const deckId of listDeckIdsWithReviews()) {
+    const dueCount = listDueKeys(loadReviewSchedule(deckId), today).length;
+    if (dueCount > 0 && deckIds.length < MAX_COMBINED_DECKS) {
+      cardCount = cardCount + dueCount;
+      deckIds.push(deckId);
+    }
+  }
+  return { cardCount: cardCount, deckIds: deckIds };
+}
+
+/**
  * QuizletCard - a large banner that promotes the study decks.
  * @returns The study decks banner (it stretches across the full grid width).
  */
 function QuizletCard() {
   // The decks this browser studied most recently (read once, when the page opens).
   const [recentDecks] = useState(() => loadRecentDecks().slice(0, RECENT_DECKS_SHOWN));
+  // The cards due for review today (read once, when the page opens).
+  const [dueReviews] = useState(findDueReviews);
 
   return (
     <section className="card wide quizlet-card">
@@ -46,6 +76,8 @@ function QuizletCard() {
           ))}
         </div>
 
+        {dueReviews.cardCount > 0 && <DueReviewBox dueReviews={dueReviews} />}
+
         {recentDecks.length > 0 && <BannerRecentDecks decks={recentDecks} />}
       </div>
 
@@ -58,6 +90,28 @@ function QuizletCard() {
         </Link>
       </div>
     </section>
+  );
+}
+
+/**
+ * DueReviewBox - "12 cards due for review today", with a button that opens
+ * every deck with due cards, already showing just the due cards.
+ * @param {Object} props
+ * @param {Object} props.dueReviews - { cardCount, deckIds } from findDueReviews.
+ * @returns The review box.
+ */
+function DueReviewBox({ dueReviews }) {
+  const cardWord = dueReviews.cardCount === 1 ? "card is" : "cards are";
+  const deckText = dueReviews.deckIds.length === 1 ? "1 deck" : dueReviews.deckIds.length + " decks";
+  return (
+    <div className="due-review-box">
+      <span>
+        🔁 <strong>{dueReviews.cardCount}</strong> {cardWord} due for review today ({deckText})
+      </span>
+      <Link to={makeStudyLink(dueReviews.deckIds, "due")} className="button">
+        Review now
+      </Link>
+    </div>
   );
 }
 

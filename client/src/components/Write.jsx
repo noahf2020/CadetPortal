@@ -147,6 +147,7 @@ function Write({ cards }) {
           className="write-input"
           type="text"
           placeholder="Type the term"
+          aria-label="Your answer"
           value={typedAnswer}
           onChange={(event) => setTypedAnswer(event.target.value)}
           readOnly={result !== null}
@@ -157,23 +158,27 @@ function Write({ cards }) {
         </button>
       </form>
 
-      {result === "correct" && (
-        <div className="feedback correct">
-          Correct!
-          {hadTypo && <span> The exact term is "{currentCard.term}".</span>}
-        </div>
-      )}
-
-      {result === "wrong" && (
-        <div className="feedback wrong">
-          <div>
-            The answer is <strong>{currentCard.term}</strong>
+      {/* role="status" makes screen readers announce the result.
+          The box is always on the page so the change inside it gets announced. */}
+      <div role="status">
+        {result === "correct" && (
+          <div className="feedback correct">
+            Correct!
+            {hadTypo && <span> The exact term is "{currentCard.term}".</span>}
           </div>
-          <button className="link-button" type="button" onClick={overrideAnswer}>
-            I was right
-          </button>
-        </div>
-      )}
+        )}
+
+        {result === "wrong" && (
+          <div className="feedback wrong">
+            <div>
+              The answer is <strong>{currentCard.term}</strong>
+            </div>
+            <button className="link-button" type="button" onClick={overrideAnswer}>
+              I was right
+            </button>
+          </div>
+        )}
+      </div>
 
       {result !== null && <p className="muted small">Press Enter to continue.</p>}
     </section>

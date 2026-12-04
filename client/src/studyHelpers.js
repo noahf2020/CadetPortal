@@ -405,6 +405,110 @@ export function addOrRemoveKey(keys, key, shouldInclude) {
   return newKeys;
 }
 
+// ---------- Review schedule (spaced repetition, saved in the browser) ----------
+//
+// Each deck's schedule is saved as one object under "cadetPortal.review.<deckId>".
+// How the schedule works is in reviewSchedule.js.
+
+// Every deck's schedule is saved under this name plus the deck id.
+const REVIEW_KEY_START = "cadetPortal.review.";
+
+/**
+ * loadReviewSchedule - reads one deck's review schedule from this browser.
+ * @param {number|string} deckId - The deck's id.
+ * @returns {Object} { "<card key>": { step, due } }, or {} if nothing is saved.
+ */
+export function loadReviewSchedule(deckId) {
+  try {
+    const savedText = localStorage.getItem(REVIEW_KEY_START + deckId);
+    if (savedText === null) {
+      return {};
+    }
+    const savedSchedule = JSON.parse(savedText);
+    // A schedule is an object, not a list (and not null).
+    if (savedSchedule === null || typeof savedSchedule !== "object" || Array.isArray(savedSchedule)) {
+      return {};
+    }
+    return savedSchedule;
+  } catch {
+    return {}; // blocked storage or unreadable text: start fresh
+  }
+}
+
+/**
+ * saveReviewSchedule - saves one deck's review schedule in this browser.
+ * An empty schedule is removed instead, so the home page doesn't list the deck.
+ * @param {number|string} deckId - The deck's id.
+ * @param {Object} schedule - The schedule to save.
+ */
+export function saveReviewSchedule(deckId, schedule) {
+  try {
+    if (Object.keys(schedule).length === 0) {
+      localStorage.removeItem(REVIEW_KEY_START + deckId);
+    } else {
+      localStorage.setItem(REVIEW_KEY_START + deckId, JSON.stringify(schedule));
+    }
+  } catch {
+    // If saving is blocked, it just isn't remembered. Studying still works.
+  }
+}
+
+/**
+ * listDeckIdsWithReviews - the ids of every deck that has a review schedule
+ * saved in this browser (found by looking at every saved name).
+ * @returns {Array} Deck ids as numbers.
+ */
+export function listDeckIdsWithReviews() {
+  const deckIds = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const storageKey = localStorage.key(i);
+      if (storageKey !== null && storageKey.startsWith(REVIEW_KEY_START)) {
+        deckIds.push(Number(storageKey.slice(REVIEW_KEY_START.length)));
+      }
+    }
+  } catch {
+    // Blocked storage: no schedules.
+  }
+  return deckIds;
+}
+
+// ---------- Study counts (so each browser counts a deck once a day) ----------
+
+/**
+ * shouldCountStudyToday - whether this browser should add to a deck's study
+ * count today. The first call each day for a deck says yes and remembers the
+ * date; later calls that day say no. This keeps one cadet who reloads the page
+ * from adding to the "Studied 12 times" count over and over.
+ * @param {number|string} deckId - The deck's id.
+ * @param {string} today - Today, "YYYY-MM-DD".
+ * @returns {boolean} true if the study should be counted.
+ */
+export function shouldCountStudyToday(deckId, today) {
+  const storageKey = "cadetPortal.counted." + deckId;
+  try {
+    if (localStorage.getItem(storageKey) === today) {
+      return false;
+    }
+    localStorage.setItem(storageKey, today);
+    return true;
+  } catch {
+    return false; // can't remember it, so don't count (it might be counted every time)
+  }
+}
+
+/**
+ * formatStudyCount - "Studied 1 time" or "Studied 12 times", for deck tiles and pages.
+ * @param {number} studyCount - How many times the deck was studied.
+ * @returns {string} The text.
+ */
+export function formatStudyCount(studyCount) {
+  if (studyCount === 1) {
+    return "Studied 1 time";
+  }
+  return "Studied " + studyCount + " times";
+}
+
 // ---------- Clipboard ----------
 
 /**

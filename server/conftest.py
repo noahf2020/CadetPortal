@@ -70,6 +70,8 @@ def client(test_database):
             cursor.execute("DELETE FROM cards")
             cursor.execute("DELETE FROM decks")
             cursor.execute("DELETE FROM edit_code_failures")
+            cursor.execute("DELETE FROM deck_creations")
+            cursor.execute("DELETE FROM deck_studies")
             cursor.execute("DELETE FROM settings")
         connection.commit()
     finally:

@@ -6,8 +6,9 @@ Each test gets a "client" (see conftest.py) that calls the API using the
 TEST database, with no decks in it, so the real data is never changed.
 """
 
+import app as app_module  # the app.py module, so a test can lower MAX_DECKS_PER_HOUR
 from db import fetch_all, fetch_one
-from decks import MAX_WRONG_EDIT_CODES
+from decks import MAX_REQUEST_BYTES, MAX_WRONG_EDIT_CODES, MIN_EDIT_CODE_LENGTH
 
 
 def make_deck_data(edit_code="secret123"):
@@ -73,6 +74,45 @@ def test_create_deck_needs_a_long_enough_edit_code(client):
     response = client.post("/api/decks", json=make_deck_data(edit_code="abc"))
     assert response.status_code == 400
     assert "Edit code" in response.get_json()["error"]
+    assert count_decks() == 0
+
+
+def test_create_deck_rejects_a_seven_character_edit_code(client):
+    """A code one character shorter than MIN_EDIT_CODE_LENGTH is rejected."""
+    short_code = "x" * (MIN_EDIT_CODE_LENGTH - 1)
+    response = client.post("/api/decks", json=make_deck_data(edit_code=short_code))
+    assert response.status_code == 400
+    assert count_decks() == 0
+
+
+def test_create_deck_limits_decks_per_hour(client, monkeypatch):
+    """After MAX_DECKS_PER_HOUR decks, the same computer gets a 429 error."""
+    # Use a limit of 2 so the test doesn't have to make 10 decks.
+    monkeypatch.setattr(app_module, "MAX_DECKS_PER_HOUR", 2)
+    create_deck(client)
+    create_deck(client)
+    response = client.post("/api/decks", json=make_deck_data())
+    assert response.status_code == 429
+    assert count_decks() == 2
+
+
+def test_deck_limit_is_per_computer(client, monkeypatch):
+    """One computer hitting the limit doesn't stop a different one."""
+    monkeypatch.setattr(app_module, "MAX_DECKS_PER_HOUR", 1)
+    first_computer = {"X-Forwarded-For": "203.0.113.1"}
+    second_computer = {"X-Forwarded-For": "203.0.113.2"}
+    assert client.post("/api/decks", json=make_deck_data(), headers=first_computer).status_code == 201
+    assert client.post("/api/decks", json=make_deck_data(), headers=first_computer).status_code == 429
+    assert client.post("/api/decks", json=make_deck_data(), headers=second_computer).status_code == 201
+
+
+def test_create_deck_rejects_a_huge_request(client):
+    """A request bigger than MAX_REQUEST_BYTES gets a 413 JSON error."""
+    data = make_deck_data()
+    data["description"] = "x" * (MAX_REQUEST_BYTES + 1)
+    response = client.post("/api/decks", json=data)
+    assert response.status_code == 413
+    assert "too big" in response.get_json()["error"]
     assert count_decks() == 0
 
 
@@ -238,3 +278,39 @@ def test_right_code_resets_the_wrong_count(client):
     try_wrong_codes(client, deck["id"], MAX_WRONG_EDIT_CODES - 1)
     response = client.delete("/api/decks/" + str(deck["id"]), json={"edit_code": "secret123"})
     assert response.status_code == 200
+
+
+# ---------- POST /api/decks/<id>/study ----------
+
+
+def test_new_deck_has_no_studies(client):
+    """A new deck starts with a study count of 0, in the summary and the full deck."""
+    deck = create_deck(client)
+    assert deck["study_count"] == 0
+    summaries = client.get("/api/decks").get_json()
+    assert summaries[0]["study_count"] == 0
+
+
+def test_studying_a_deck_counts_up(client):
+    """Each study adds one, and the count shows in search results."""
+    deck = create_deck(client)
+    first = client.post("/api/decks/" + str(deck["id"]) + "/study")
+    second = client.post("/api/decks/" + str(deck["id"]) + "/study")
+    assert first.get_json()["study_count"] == 1
+    assert second.get_json()["study_count"] == 2
+    summaries = client.get("/api/decks").get_json()
+    assert summaries[0]["study_count"] == 2
+
+
+def test_studying_a_missing_deck(client):
+    """Studying a deck that doesn't exist gives a 404 error."""
+    response = client.post("/api/decks/9999/study")
+    assert response.status_code == 404
+
+
+def test_deleting_a_deck_removes_its_study_count(client):
+    """A deleted deck's study count is deleted too."""
+    deck = create_deck(client)
+    client.post("/api/decks/" + str(deck["id"]) + "/study")
+    client.delete("/api/decks/" + str(deck["id"]), json={"edit_code": "secret123"})
+    assert fetch_one("SELECT COUNT(*) AS row_count FROM deck_studies")["row_count"] == 0

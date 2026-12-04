@@ -7,6 +7,7 @@
  *        /                        -> the portal home page
  *        /quizlet                 -> search all study decks
  *        /quizlet/new             -> make a new deck
+ *        /quizlet/study?decks=3,7 -> study several decks together (exam prep)
  *        /quizlet/:deckId         -> study one deck with flashcards
  *        /quizlet/:deckId/edit    -> edit one deck
  *        anything else            -> "Page not found"
@@ -50,6 +51,8 @@ function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/quizlet" element={<QuizletHome />} />
         <Route path="/quizlet/new" element={<DeckEditor />} />
+        {/* "study" is listed before ":deckId" for readers; React Router picks the exact match either way. */}
+        <Route path="/quizlet/study" element={<DeckView />} />
         <Route path="/quizlet/:deckId" element={<DeckView />} />
         <Route path="/quizlet/:deckId/edit" element={<DeckEditor />} />
         {/* "*" matches any URL not listed above. */}

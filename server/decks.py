@@ -11,13 +11,25 @@ The edit code is never saved as plain text. Only a "hash" of it is saved
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
-# The shortest edit code we accept.
-MIN_EDIT_CODE_LENGTH = 4
+# The shortest edit code we accept for a NEW deck. With the lockout below,
+# someone can try about 480 codes a day, so a 4-character code could be
+# guessed in weeks; 8 characters takes far longer than any deck is needed.
+# (Older decks made with shorter codes still work.)
+MIN_EDIT_CODE_LENGTH = 8
 
 # To stop someone guessing edit codes: after this many wrong codes in a row,
 # the deck can't be edited or deleted for LOCKOUT_SECONDS.
 MAX_WRONG_EDIT_CODES = 5
 LOCKOUT_SECONDS = 15 * 60  # 15 minutes
+
+# To stop one computer from filling the database: the most decks it can
+# create in one hour.
+MAX_DECKS_PER_HOUR = 10
+
+# The biggest request the server accepts, in bytes (4 MB). The largest real
+# deck (MAX_CARDS cards of MAX_CARD_TEXT_LENGTH characters) fits, and Vercel
+# refuses anything over 4.5 MB anyway.
+MAX_REQUEST_BYTES = 4 * 1024 * 1024
 
 # The longest text we accept for each field. These match the column sizes in
 # setup_database.py, so the database never gets text that is too long.

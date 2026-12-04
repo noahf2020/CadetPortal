@@ -18,12 +18,12 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { fetchJson } from "../api.js";
-import { forgetRecentDeck } from "../studyHelpers.js";
+import { forgetRecentDeck, saveReviewSchedule } from "../studyHelpers.js";
 import CardEditorRow from "./CardEditorRow.jsx";
 import CardImport from "./CardImport.jsx";
 
 // The shortest edit code the server accepts (MIN_EDIT_CODE_LENGTH in server/decks.py).
-const MIN_EDIT_CODE_LENGTH = 4;
+const MIN_EDIT_CODE_LENGTH = 8;
 
 /**
  * makeBlankCard - creates an empty card for a new row in the form.
@@ -345,6 +345,7 @@ function DeckEditor() {
     })
       .then(() => {
         forgetRecentDeck(deckId); // so "Recently studied" doesn't link to a deleted deck
+        saveReviewSchedule(deckId, {}); // an empty schedule is removed, so its cards stop counting as "due"
         navigate("/quizlet");
       })
       .catch((error) => {

@@ -191,13 +191,17 @@ def search_decks(search_text):
 
     Returns:
         list: Each as { "id", "title", "course", "instructor", "description",
-              "date", "card_count" }.
+              "date", "card_count", "study_count" }.
     """
     # The card count is worked out by a small query inside the main one.
+    # LEFT JOIN keeps decks that were never studied; COALESCE turns their
+    # missing count (NULL) into 0.
     select_part = """
         SELECT d.id, d.title, d.course, d.instructor, d.description, d.date,
-               (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id) AS card_count
+               (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id) AS card_count,
+               COALESCE(s.study_count, 0) AS study_count
         FROM decks d
+        LEFT JOIN deck_studies s ON s.deck_id = d.id
     """
 
     search_text = search_text.strip()
@@ -236,10 +240,15 @@ def load_deck(deck_id):
 
     Returns:
         dict or None: { "id", "title", "course", "instructor", "description", "date",
-                        "cards": [{ "term", "definition" }] }, or None if there is no such deck.
+                        "study_count", "cards": [{ "term", "definition" }] },
+                      or None if there is no such deck.
     """
     deck = fetch_one(
-        "SELECT id, title, course, instructor, description, date FROM decks WHERE id = %s",
+        """SELECT d.id, d.title, d.course, d.instructor, d.description, d.date,
+                  COALESCE(s.study_count, 0) AS study_count
+           FROM decks d
+           LEFT JOIN deck_studies s ON s.deck_id = d.id
+           WHERE d.id = %s""",
         (deck_id,),
     )
     if deck is None:
@@ -402,6 +411,7 @@ def delete_deck(deck_id):
         with connection.cursor() as cursor:
             cursor.execute("DELETE FROM cards WHERE deck_id = %s", (deck_id,))
             cursor.execute("DELETE FROM edit_code_failures WHERE deck_id = %s", (deck_id,))
+            cursor.execute("DELETE FROM deck_studies WHERE deck_id = %s", (deck_id,))
             cursor.execute("DELETE FROM decks WHERE id = %s", (deck_id,))
         connection.commit()
     except Exception:
@@ -409,3 +419,66 @@ def delete_deck(deck_id):
         raise
     finally:
         connection.close()
+
+
+def count_recent_deck_creations(sender, since):
+    """
+    Count the decks one computer has created since a given time
+    (used to limit how many decks it can make an hour).
+
+    Parameters:
+        sender (str): The computer's internet (IP) address.
+        since (int): The start of the time window, in seconds (from time.time()).
+
+    Returns:
+        int: How many decks it created since then.
+    """
+    row = fetch_one(
+        "SELECT COUNT(*) AS deck_count FROM deck_creations WHERE sender = %s AND created_at >= %s",
+        (sender, since),
+    )
+    return row["deck_count"]
+
+
+def save_deck_creation(sender, created_at, forget_before):
+    """
+    Remember that a computer created a deck, and forget old records so the
+    table stays small.
+
+    Parameters:
+        sender (str): The computer's internet (IP) address.
+        created_at (int): When the deck was created, in seconds.
+        forget_before (int): Records older than this (in seconds) are deleted.
+    """
+    connection = get_connection()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("DELETE FROM deck_creations WHERE created_at < %s", (forget_before,))
+            cursor.execute(
+                "INSERT INTO deck_creations (sender, created_at) VALUES (%s, %s)",
+                (sender, created_at),
+            )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def record_deck_study(deck_id):
+    """
+    Add one to a deck's study count (shown as "Studied 12 times").
+
+    Parameters:
+        deck_id (int): The deck that was studied.
+
+    Returns:
+        int: The deck's new study count.
+    """
+    # The first time, this adds a row with a count of 1. After that, the row's
+    # deck_id is already taken, so "ON DUPLICATE KEY UPDATE" adds 1 instead.
+    run_change(
+        """INSERT INTO deck_studies (deck_id, study_count) VALUES (%s, 1)
+           ON DUPLICATE KEY UPDATE study_count = study_count + 1""",
+        (deck_id,),
+    )
+    row = fetch_one("SELECT study_count FROM deck_studies WHERE deck_id = %s", (deck_id,))
+    return row["study_count"]

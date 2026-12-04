@@ -17,21 +17,29 @@ Live site: https://usma-cadet-portal.vercel.app
 
 **Study Decks (`/quizlet`)**
 - Search decks by class, instructor, topic, or any term inside a deck
+- Filter the results by class and sort them (newest, title, most cards, or **most studied**). The picked class stays in the address (`/quizlet?course=CY300`), so it can be shared as a class link.
+- **"Studied N times"** on every deck, so cadets can find the decks their classmates actually use. Each browser counts a deck at most once a day.
+- **Exam prep: study several decks together.** Pick up to 10 decks (or press "Study all CY300 decks together" on a class), and study them as one set in any mode. The combined set has its own link (`/quizlet/study?decks=3,7,12`) to share with classmates, and each card's stars and progress still count toward its own deck.
+- **Spaced repetition ("Due for review").** Marking a card "Got it" in Flashcards schedules its next review: after 1 day, then 3, 7, 14, and 30. "Still learning" sends it back to the start. The "Study" picker's **Due for review** option shows just those cards, and the home page says how many are due today with a **Review now** button.
+- "Recently studied" decks, and the 3 most recent on the home page banner
 - Make, edit, copy, and delete decks (no login: each deck has its own **edit code**, stored hashed)
-- Bulk-add cards by pasting or from a `.txt` file: one card per line, split by tab (default), comma, dash, or a custom separator. A **preview** shows the cards before they are added and lists any malformed lines by line number.
-- Export any deck to a `.txt` file in the same format
-- Three study modes:
-  - **Flashcards**: flip through cards, shuffle
-  - **Learn**: self-graded ("Got it" / "Still learning"); missed cards come back until every card is learned, and progress is saved in the browser
-  - **Test**: multiple-choice quiz with a score and a list of missed questions
-- Study term-first or definition-first
+- Bulk-add cards by pasting, from a `.txt` file, or from a **PDF** (the text is read in the browser; scanned PDFs can't be read). Cards are split by tab (default), comma, dash, or a custom separator. A **preview** shows the cards before they are added and lists any malformed lines by line number.
+- Export any deck to a `.txt` file in the same format, or copy a link to it
+- Five study modes:
+  - **Flashcards**: flip through cards, shuffle, mark each "Got it" or "Still learning", then study just the missed cards. Can show the definition first.
+  - **Learn**: rounds of multiple-choice questions, then typed answers, until every card is mastered
+  - **Write**: type the term for each definition (small typos are allowed); missed cards can be studied again
+  - **Test**: pick how many questions and which kinds (multiple choice, true/false, written), answer them on one page, then see the score and right answers. It can also **print** a paper test with an answer key.
+  - **Match**: match every term to its definition against the clock; the best time is saved
+- **Stars and progress**: star cards, then study all cards, cards due for review, starred cards only, or the ones still being learned. Stars, progress, review dates, and recent decks are saved in the browser (there are no accounts).
 - Keyboard shortcuts:
 
   | Mode | Keys |
   |---|---|
-  | Flashcards | `Space` flip, `←` `→` previous / next |
-  | Learn | `Space` flip, `1` still learning, `2` got it |
-  | Test | `1`–`4` pick an answer, `Enter` next question |
+  | Flashcards | `Space` flip, `←` `→` previous / next, `1` still learning, `2` got it, `S` star |
+  | Learn, Write | `Enter` checks the typed answer, then goes to the next card |
+
+- Screen reader support in the study modes: right/wrong feedback, the Match count, and the Learn progress bar are announced, and Test results are shown in words as well as colors.
 
 Every page shows a clear message if the server can't be reached or a save fails, so cadets know to retry.
 
@@ -61,6 +69,7 @@ Every page shows a clear message if the server can't be reached or a save fails,
 |---|---|---|
 | `react`, `react-dom` | 19 | The user interface |
 | `react-router` | 8 | Page addresses (`/`, `/quizlet`, `/quizlet/3`, ...) |
+| `pdfjs-dist` | 6 | Reads the text of a PDF for deck import (loaded only when a PDF is picked) |
 | `vite` | 7 | Development server and production build (dev only) |
 | `@vitejs/plugin-react` | 5 | Lets Vite build React code (dev only) |
 
@@ -124,10 +133,13 @@ The webpage's dev server forwards every `/api/...` request to Flask, so both mus
 ### 4. Check that it works
 
 1. Open http://localhost:5173. You should see the quick links, ferry, and shuttle times. A new database has no UOD or announcements yet: set the UOD with `python update_uod.py "Class B"` (see below).
-2. Go to **Study Decks**, then **+ New deck**. Paste a few `term<TAB>definition` lines, click **Preview pasted cards**, then **Add**. Pick an edit code and click **Create deck**.
+2. Go to **Study Decks**, then **+ New deck**. Paste a few `term<TAB>definition` lines, click **Preview pasted cards**, then **Add**. Pick an edit code (at least 8 characters) and click **Create deck**.
 3. Reload the deck page. The deck is still there.
 4. Go back to **Study Decks** and search for one of your terms. The deck shows up.
-5. Open it and try **Flashcards**, **Learn**, and **Test**.
+5. Open it and try **Flashcards**, **Learn**, **Write**, **Test**, and **Match**.
+6. In Flashcards, mark a card **Still learning**. The page now says "1 due for review", and the **Study** picker's **Due for review** option shows that card. Go to the home page: the banner says 1 card is due, with a **Review now** button.
+7. Back on **Study Decks**, the deck tile says "Studied 1 time". Sort by **Most studied**.
+8. Press **Exam prep: study decks together**, click two decks, then **Study together**. Both decks' cards are in one set. (Or click a class chip, then **Study all ... decks together**.)
 
 ## Updating the Uniform of the Day
 
@@ -155,9 +167,13 @@ python change_setting.py uod_default "LSAF"   # the uniform shown while uod_live
 
 A new database starts with the ferry off, live UOD off, and LSAF as the default (see `STARTING_SETTINGS` in `server/starting_data.py`).
 
-## Edit code protection
+## Edit code and spam protection
 
-After 5 wrong edit codes in a row, a deck can't be edited or deleted for 15 minutes, so nobody can guess its code by trying lots of them. Using the right code resets the count. The numbers are `MAX_WRONG_EDIT_CODES` and `LOCKOUT_SECONDS` in `server/decks.py`.
+- **Edit codes are at least 8 characters.** Decks made earlier with shorter codes still work.
+- **Wrong codes lock the deck.** After 5 wrong edit codes in a row, a deck can't be edited or deleted for 15 minutes, so nobody can guess its code by trying lots of them. Using the right code resets the count.
+- **Deck creation is limited.** One computer (internet address) can create at most 10 decks an hour. The server also refuses any request over 4 MB.
+
+The numbers are `MIN_EDIT_CODE_LENGTH`, `MAX_WRONG_EDIT_CODES`, `LOCKOUT_SECONDS`, `MAX_DECKS_PER_HOUR`, and `MAX_REQUEST_BYTES` in `server/decks.py`. If you change `MIN_EDIT_CODE_LENGTH`, change it in `client/src/components/DeckEditor.jsx` too.
 
 ## Running the tests
 
@@ -166,9 +182,16 @@ cd server
 python -m pytest
 ```
 
-The tests cover the deck checks, the `/api/decks` routes (including the wrong edit code lockout), UOD updates, and the portal routes (links, ferry, shuttle, announcements, settings, health check). The database tests use a **separate test database** (`TEST_DB_NAME` in `server/.env`), so they never change real data. If no database is set up, they are skipped.
+The tests cover the deck checks, the `/api/decks` routes (including the wrong edit code lockout, the hourly deck limit, and the request size limit), UOD updates, and the portal routes (links, ferry, shuttle, announcements, settings, health check). The database tests use a **separate test database** (`TEST_DB_NAME` in `server/.env`), so they never change real data. If no database is set up, they are skipped.
 
 If typing just `pytest` gives "not recognized", use `python -m pytest`. That happens when Python's Scripts folder isn't on your PATH.
+
+The webpage has its own tests for the plain JavaScript helpers: the deck search (`deckSearch.test.js`), the spaced repetition schedule (`reviewSchedule.test.js`), and the exam prep links (`comboStudy.test.js`). They use Node's built-in test runner, so there is nothing extra to install:
+
+```
+cd client
+npm test
+```
 
 ## Deploying to Vercel
 
@@ -179,6 +202,8 @@ If typing just `pytest` gives "not recognized", use `python -m pytest`. That hap
 4. Check it: open `/api/health` on the live site. It should say `"database": "connected"`.
 
 If a new version adds database tables, run `python setup_database.py` against the shared database **before** deploying it. It only adds missing tables and fills empty ones, so it's safe to run again.
+
+> **This version adds two tables:** `deck_creations` (the 10-decks-an-hour limit) and `deck_studies` (the "Studied N times" counts). Run `python setup_database.py` against the shared database before deploying, or creating and opening decks on the live site will fail.
 
 ## Project layout
 
@@ -204,9 +229,21 @@ CadetPortal/
     └── src/
         ├── App.jsx          # Top bar + page routes
         ├── api.js           # fetchJson: calls the server, turns failures into clear messages
-        ├── studyHelpers.js  # Shared helpers for the study modes
+        ├── studyHelpers.js  # Shared helpers for the study modes (shuffle, answer checks, saving stars and progress)
+        ├── deckSearch.js    # Deck search: waits until typing stops, ignores late answers (tested in deckSearch.test.js)
+        ├── reviewSchedule.js # Spaced repetition: when each card is due for review (tested in reviewSchedule.test.js)
+        ├── comboStudy.js    # Exam prep: reads and makes /quizlet/study?decks=... links (tested in comboStudy.test.js)
+        ├── pdfText.js       # Reads a PDF's text in the browser for deck import
+        ├── App.css          # Main styles for every page
+        ├── study.css        # Styles for progress, stars, and the "Study" picker
         ├── portal.css       # Styles for the home page extras and the "Page not found" page
-        └── components/      # One component per file
+        └── components/      # One component per file, e.g.:
+            ├── QuizletHome.jsx  # Study Decks page: search, filters, sorting, picking decks for exam prep
+            ├── DeckView.jsx     # Loads one deck (/quizlet/3) or several (/quizlet/study?decks=3,7) and keeps their progress
+            ├── StudyArea.jsx    # The mode tabs, the "Study" picker, and the chosen study mode
+            ├── Flashcards.jsx, Learn.jsx, Write.jsx, Test.jsx, Match.jsx  # The five study modes
+            ├── DeckEditor.jsx   # Make or edit a deck (with CardEditorRow.jsx and CardImport.jsx)
+            └── QuizletCard.jsx  # Home page banner: recent decks and "due for review"
 ```
 
 ## API
@@ -219,10 +256,20 @@ CadetPortal/
 | GET | `/api/shuttle` | Shuttle schedule |
 | GET | `/api/uod` | Uniform of the Day, plus `live` (false while showing the default uniform) |
 | GET | `/api/announcements` | Announcements, newest first |
-| GET | `/api/decks?search=...` | Search decks (summaries only) |
-| GET | `/api/decks/<id>` | One full deck with its cards |
-| POST | `/api/decks` | Create a deck (needs a new edit code) |
+| GET | `/api/decks?search=...` | Search decks (summaries, each with `card_count` and `study_count`) |
+| GET | `/api/decks/<id>` | One full deck with its cards and `study_count` |
+| POST | `/api/decks/<id>/study` | Add one to the deck's study count (the webpage sends it once a day per browser) |
+| POST | `/api/decks` | Create a deck (needs a new edit code of 8+ characters; at most 10 an hour per computer) |
 | PUT | `/api/decks/<id>` | Update a deck (needs its edit code; locked for 15 minutes after 5 wrong codes) |
 | DELETE | `/api/decks/<id>` | Delete a deck (needs its edit code; same lockout) |
 
 Every route returns JSON. Errors look like `{ "error": "..." }`.
+
+## Known limitations
+
+- **No live UOD, meals, or ferry data.** The plan was to read these from the daily emails and the Corps Central page. West Point email can't be automated, and Corps Central is a private SharePoint site with the same protections, so the UOD is updated by hand (`update_uod.py`) and meals were dropped.
+- **Domain.** The site runs at https://usma-cadet-portal.vercel.app, not cadetportal.com.
+- **Progress is per browser.** With no accounts, stars, progress, and recent decks are saved in the browser and don't follow a cadet to another device.
+- **Study counts can be inflated.** Each browser counts a deck once a day, but someone could call the API directly to raise a count. Since counts only change the "Most studied" order, that risk was accepted.
+- **Reviews are scheduled from Flashcards only.** Learn, Write, and Test don't change review dates yet.
+- **The deck limit uses the internet address.** Cadets on the same network may share one address, so they share the 10-decks-an-hour limit.

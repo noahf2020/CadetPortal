@@ -238,14 +238,22 @@ function Match({ cards, deckId }) {
     <section className="study-panel">
       <div className="study-progress match-header">
         <span className="match-timer">{formatTime(elapsedMs)}</span>
-        <span className="muted small">
+        {/* role="status" makes screen readers announce each new match. */}
+        <span className="muted small" role="status">
           {matchedPairIds.length} / {pairCount} matched
         </span>
       </div>
       <div className="match-grid">
         {tiles.map((tile) => (
-          <button key={tile.id} className={tileClassName(tile)} onClick={() => clickTile(tile)}>
+          <button
+            key={tile.id}
+            className={tileClassName(tile)}
+            aria-pressed={tile.id === selectedTileId}
+            onClick={() => clickTile(tile)}
+          >
             {tile.text}
+            {/* Only screen readers hear this; sighted cadets see the tile fade. */}
+            {matchedPairIds.includes(tile.pairId) && <span className="visually-hidden"> (matched)</span>}
           </button>
         ))}
       </div>

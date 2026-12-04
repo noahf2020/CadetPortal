@@ -98,6 +98,20 @@ CREATE_TABLE_STATEMENTS = [
         last_failed_at BIGINT NOT NULL      -- when the last one was, in seconds (time.time())
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS deck_creations (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        sender VARCHAR(64) NOT NULL,        -- the internet (IP) address that created a deck
+        created_at BIGINT NOT NULL,         -- when, in seconds (time.time())
+        INDEX (sender)                      -- makes "decks from this address" fast
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS deck_studies (
+        deck_id INT PRIMARY KEY,            -- the deck
+        study_count INT NOT NULL            -- how many times cadets opened it to study
+    )
+    """,
 ]
 
 

@@ -7,7 +7,7 @@
  * They can also print the test on paper (see PrintableTest.jsx).
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { shuffleCards, makeChoices, answerIsClose } from "../studyHelpers.js";
 import PrintableTest from "./PrintableTest.jsx";
 
@@ -176,6 +176,16 @@ function Test({ cards, deckTitle, course }) {
     window.scrollTo(0, 0); // jump up so the score is the first thing they see
   }
 
+  // The score card, so the keyboard focus can move to it after grading.
+  // (The "Submit test" button disappears then, which would otherwise leave
+  // keyboard and screen reader users lost at the bottom of the page.)
+  const scoreCardRef = useRef(null);
+  useEffect(() => {
+    if (phase === "graded" && scoreCardRef.current !== null) {
+      scoreCardRef.current.focus();
+    }
+  }, [phase]);
+
   /**
    * Pick the CSS class for an option button (multiple choice or true/false).
    * While taking the test it shows which option is picked. After grading it
@@ -279,7 +289,8 @@ function Test({ cards, deckTitle, course }) {
   return (
     <section className="study-panel">
       {isGraded && (
-        <div className="card test-score-card">
+        // tabIndex={-1} lets the code above focus the card (it is not a Tab stop).
+        <div className="card test-score-card" ref={scoreCardRef} tabIndex={-1}>
           <p className="card-label">Your score</p>
           <p className="study-score">
             {scorePercent}% · {rightCount} / {questions.length} right
@@ -299,8 +310,17 @@ function Test({ cards, deckTitle, course }) {
         const answer = answers[index];
         // After grading, outline each question in green or red.
         let questionClass = "card test-question";
+        // The result in words too, not only as a color (for color-blind
+        // cadets and screen readers).
+        let resultText = "";
         if (isGraded) {
-          questionClass += answerIsRight(question, answer) ? " right" : " missed";
+          if (answerIsRight(question, answer)) {
+            questionClass += " right";
+            resultText = " · Correct";
+          } else {
+            questionClass += " missed";
+            resultText = " · Missed";
+          }
         }
 
         return (
@@ -313,6 +333,7 @@ function Test({ cards, deckTitle, course }) {
               </span>
               <span className="muted small">
                 {index + 1} / {questions.length}
+                {resultText}
               </span>
             </div>
 
@@ -325,6 +346,7 @@ function Test({ cards, deckTitle, course }) {
                     <button
                       key={choice}
                       className={optionClassName(answer, choice, question.card.term)}
+                      aria-pressed={answer === choice}
                       onClick={() => setAnswer(index, choice)}
                       disabled={isGraded}
                     >
@@ -346,6 +368,7 @@ function Test({ cards, deckTitle, course }) {
                 <div className="choice-grid">
                   <button
                     className={optionClassName(answer, "true", question.isTrue ? "true" : "false")}
+                    aria-pressed={answer === "true"}
                     onClick={() => setAnswer(index, "true")}
                     disabled={isGraded}
                   >
@@ -353,6 +376,7 @@ function Test({ cards, deckTitle, course }) {
                   </button>
                   <button
                     className={optionClassName(answer, "false", question.isTrue ? "true" : "false")}
+                    aria-pressed={answer === "false"}
                     onClick={() => setAnswer(index, "false")}
                     disabled={isGraded}
                   >
@@ -375,6 +399,7 @@ function Test({ cards, deckTitle, course }) {
                   className="write-input full-width"
                   type="text"
                   placeholder="Type the term"
+                  aria-label={"Answer to question " + (index + 1)}
                   value={answer}
                   onChange={(event) => setAnswer(index, event.target.value)}
                   readOnly={isGraded}
