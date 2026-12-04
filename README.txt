@@ -203,4 +203,4 @@ JavaScript tests (no extra install beyond npm install):
 
 8. Contact
 ----------
-If you have trouble running the program, contact CDT Frank or CDT Denson.
+If you have trouble running the program, contact CDT Frank at Noah.Frank@westpoint.edu.
